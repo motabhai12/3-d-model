@@ -4,10 +4,11 @@
   "description": "",
   "main": "src/index.mjs",
   "scripts": {
-    "start": "node src/index.mjs",
+    "build": "node scripts/build-site.mjs",
+    "start": "node src/server.mjs",
     "view": "node src/server.mjs",
     "sculta": "sculta",
-    "test": "node src/index.mjs"
+    "test": "node scripts/build-site.mjs"
   },
   "keywords": [],
   "author": "",

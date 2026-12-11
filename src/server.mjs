@@ -3,10 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, normalize, resolve } from "node:path";
 
 const PORT = Number(process.env.PORT) || 3000;
-const ROOT = resolve(".");
-const PUBLIC_DIR = resolve(ROOT, "public");
-const OUTPUT_DIR = resolve(ROOT, "output");
-const THREE_DIR = resolve(ROOT, "node_modules/three");
+const DIST_DIR = resolve("dist");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -32,17 +29,8 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const pathname = decodeURIComponent(url.pathname);
-
-    let filePath = null;
-    if (pathname === "/" || pathname === "/index.html") {
-      filePath = resolve(PUBLIC_DIR, "index.html");
-    } else if (pathname.startsWith("/output/")) {
-      filePath = safeResolve(OUTPUT_DIR, pathname.slice("/output/".length));
-    } else if (pathname.startsWith("/vendor/three/")) {
-      filePath = safeResolve(THREE_DIR, pathname.slice("/vendor/three/".length));
-    } else {
-      filePath = safeResolve(PUBLIC_DIR, pathname.slice(1));
-    }
+    const rel = pathname === "/" ? "index.html" : pathname.slice(1);
+    const filePath = safeResolve(DIST_DIR, rel);
 
     if (!filePath) {
       res.writeHead(403, { "Content-Type": "text/plain" });
@@ -72,5 +60,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`3D Bedroom Visualization running at http://127.0.0.1:${PORT}`);
+  console.log(`3D Portfolio site (serving dist/) running at http://127.0.0.1:${PORT}`);
 });

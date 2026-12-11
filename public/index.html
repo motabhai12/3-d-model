@@ -3,132 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D Bedroom Visualization — Sculta + Three.js</title>
-    <style>
-      :root {
-        --bg: #0f1115;
-        --panel: rgba(20, 24, 31, 0.84);
-        --border: rgba(255, 255, 255, 0.12);
-        --text: #eef2f7;
-        --muted: #9aa4b2;
-        --accent: #7aa2f7;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        margin: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        background: var(--bg);
-        color: var(--text);
-        font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      }
-      #canvas-wrap {
-        position: fixed;
-        inset: 0;
-      }
-      .hud {
-        position: fixed;
-        top: 16px;
-        left: 16px;
-        z-index: 10;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        max-width: 320px;
-        background: var(--panel);
-        backdrop-filter: blur(12px);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 14px 16px;
-        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
-      }
-      .hud h1 {
-        margin: 0;
-        font-size: 15px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-      }
-      .hud p {
-        margin: 2px 0 0;
-        font-size: 12px;
-        color: var(--muted);
-        line-height: 1.4;
-      }
-      .section-label {
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--muted);
-        margin-top: 4px;
-      }
-      .btn-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
-      }
-      button {
-        appearance: none;
-        border: 1px solid var(--border);
-        background: rgba(255, 255, 255, 0.06);
-        color: var(--text);
-        padding: 7px 10px;
-        border-radius: 8px;
-        font-size: 12px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
-        text-align: left;
-      }
-      button:hover {
-        background: rgba(255, 255, 255, 0.12);
-        border-color: rgba(255, 255, 255, 0.24);
-      }
-      button.active {
-        background: rgba(122, 162, 247, 0.22);
-        border-color: var(--accent);
-        color: #ffffff;
-      }
-      .toggles {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-      .toggles button {
-        flex: 1 1 auto;
-        text-align: center;
-      }
-      .hint {
-        position: fixed;
-        bottom: 14px;
-        left: 16px;
-        z-index: 10;
-        background: var(--panel);
-        backdrop-filter: blur(10px);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        padding: 8px 12px;
-        font-size: 12px;
-        color: var(--muted);
-      }
-      #status {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        background: var(--bg);
-        z-index: 20;
-        font-size: 14px;
-        color: var(--muted);
-      }
-      #status.hidden {
-        display: none;
-      }
-    </style>
+    <title>3D Studio Portfolio — Sculta + Three.js</title>
+    <link rel="stylesheet" href="/styles.css" />
     <script type="importmap">
       {
         "imports": {
@@ -139,315 +15,72 @@
     </script>
   </head>
   <body>
-    <div id="canvas-wrap"></div>
-    <div id="status">Loading 3D bedroom model…</div>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">3D</div>
+          <div>
+            <h1>3D Model Portfolio</h1>
+            <p>Parametric CAD &amp; Architectural Visualizations built with Sculta</p>
+          </div>
+        </div>
+        <div class="topbar-meta">
+          <span class="pill-badge ok" id="model-count-badge">Loading portfolio…</span>
+          <span class="pill-badge">Interactive WebGL · GLB + Studio Renders</span>
+        </div>
+      </header>
 
-    <aside class="hud">
-      <div>
-        <h1>3D Bedroom Visualization</h1>
-        <p>Built with Sculta (49 watertight parts) &amp; Three.js PBR</p>
-      </div>
+      <main>
+        <section class="stage-grid">
+          <div class="viewport-card">
+            <div id="three-container"></div>
+            <div id="media-preview" class="media-preview">
+              <img id="media-preview-img" alt="Studio preview" />
+            </div>
 
-      <div class="section-label">Camera Views</div>
-      <div class="btn-grid" id="views">
-        <button data-view="dollhouse" class="active">Dollhouse 3D</button>
-        <button data-view="bed">Bed &amp; Lounge</button>
-        <button data-view="balcony">Balcony Glass</button>
-        <button data-view="wardrobe">Wardrobe &amp; AC</button>
-        <button data-view="tv">TV Wall</button>
-        <button data-view="top">Top Floor Plan</button>
-      </div>
+            <div class="stage-overlay-top">
+              <div class="mode-tabs" id="mode-tabs">
+                <button class="ui-btn active" data-mode="3d">Interactive 3D</button>
+                <button class="ui-btn" data-mode="preview" id="tab-preview">4-View Render</button>
+                <button class="ui-btn" data-mode="blueprint" id="tab-blueprint" hidden>Blueprint SVG</button>
+              </div>
+            </div>
 
-      <div class="section-label">Layers &amp; Lighting</div>
-      <div class="toggles">
-        <button id="toggle-ceiling">Ceiling: Off</button>
-        <button id="toggle-south">South Wall: Cut</button>
-        <button id="toggle-mood">Mood: Daylight</button>
-      </div>
-    </aside>
+            <div class="stage-overlay-bottom" id="viewer-controls">
+              <div class="preset-bar" id="preset-bar"></div>
+              <div class="toggle-bar" id="toggle-bar"></div>
+            </div>
 
-    <div class="hint">
-      Drag to orbit · Right-drag to pan · Scroll to zoom · WASD / Arrows to move
+            <div class="viewport-loading" id="viewport-loading">Loading 3D model…</div>
+          </div>
+
+          <aside class="inspector-card">
+            <div>
+              <span class="inspector-category" id="spec-category">—</span>
+              <h2 class="inspector-title" id="spec-title">Select a Model</h2>
+              <p class="inspector-desc" id="spec-desc"></p>
+            </div>
+
+            <div class="stats-grid" id="stats-grid"></div>
+
+            <div class="inspector-actions">
+              <a class="cta-btn primary" id="btn-download-glb" href="#" download>Download .GLB</a>
+              <a class="cta-btn" id="btn-download-svg" href="#" download hidden>Download Blueprint .SVG</a>
+              <div class="controls-note">Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to move</div>
+            </div>
+          </aside>
+        </section>
+
+        <section>
+          <div class="gallery-header">
+            <h2>All Models</h2>
+            <div class="filter-pills" id="filter-pills"></div>
+          </div>
+          <div class="gallery-grid" id="gallery-grid"></div>
+        </section>
+      </main>
     </div>
 
-    <script type="module">
-      import * as THREE from "three";
-      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-      import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-      import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-
-      const wrap = document.getElementById("canvas-wrap");
-      const statusEl = document.getElementById("status");
-
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      wrap.appendChild(renderer.domElement);
-
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x12161f);
-
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environmentIntensity = 0.55;
-
-      const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.05, 60);
-      const controls = new OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.07;
-      controls.maxDistance = 24;
-      controls.minDistance = 0.4;
-
-      // Architectural lighting (glTF space is Y-up in meters: X = East, Y = Up, Z = -North)
-      const hemi = new THREE.HemisphereLight(0xf6f8ff, 0x3b352e, 0.65);
-      scene.add(hemi);
-
-      const sunLight = new THREE.DirectionalLight(0xfff6ea, 2.4);
-      sunLight.position.set(9.2, 4.2, -1.8);
-      sunLight.target.position.set(2.8, 0.8, -2.5);
-      sunLight.castShadow = true;
-      sunLight.shadow.mapSize.set(2048, 2048);
-      sunLight.shadow.camera.near = 1;
-      sunLight.shadow.camera.far = 20;
-      sunLight.shadow.camera.left = -5;
-      sunLight.shadow.camera.right = 5;
-      sunLight.shadow.camera.top = 5;
-      sunLight.shadow.camera.bottom = -5;
-      sunLight.shadow.bias = -0.0005;
-      scene.add(sunLight);
-      scene.add(sunLight.target);
-
-      const fillLight = new THREE.DirectionalLight(0xdce8ff, 0.65);
-      fillLight.position.set(-4, 5, 4);
-      scene.add(fillLight);
-
-      // Warm interior accent lights (headboard halo, sconce, ceiling soffit)
-      const warmBedLight = new THREE.PointLight(0xffcf94, 3.2, 6, 1.8);
-      warmBedLight.position.set(4.0, 1.9, -3.95);
-      scene.add(warmBedLight);
-
-      const sconceLight = new THREE.PointLight(0xffcb85, 2.4, 4.5, 1.8);
-      sconceLight.position.set(2.63, 2.02, -4.02);
-      scene.add(sconceLight);
-
-      const ceilingFill = new THREE.PointLight(0xfff5e6, 2.5, 9, 1.6);
-      ceilingFill.position.set(2.8, 2.55, -2.3);
-      scene.add(ceilingFill);
-
-      const partsByName = new Map();
-      const CEILING_NAMES = ["ceiling_slab", "ceiling_soffit", "downlights", "ceiling_fan"];
-      const SOUTH_NAMES = ["wall_south", "tv_wall_flutes", "tv_console", "tv_knobs", "tv_bezel", "tv_screen"];
-
-      let showCeiling = false;
-      let cutSouth = true;
-      let nightMood = false;
-
-      const btnCeiling = document.getElementById("toggle-ceiling");
-      const btnSouth = document.getElementById("toggle-south");
-      const btnMood = document.getElementById("toggle-mood");
-
-      function applyVisibility() {
-        for (const name of CEILING_NAMES) {
-          const obj = partsByName.get(name);
-          if (obj) obj.visible = showCeiling;
-        }
-        const wallSouth = partsByName.get("wall_south");
-        if (wallSouth) wallSouth.visible = !cutSouth;
-        btnCeiling.textContent = `Ceiling: ${showCeiling ? "On" : "Off"}`;
-        btnCeiling.classList.toggle("active", showCeiling);
-        btnSouth.textContent = `South Wall: ${cutSouth ? "Cut" : "Full"}`;
-        btnSouth.classList.toggle("active", !cutSouth);
-      }
-
-      function applyMood() {
-        if (nightMood) {
-          scene.background = new THREE.Color(0x090b10);
-          sunLight.intensity = 0.25;
-          hemi.intensity = 0.22;
-          fillLight.intensity = 0.2;
-          scene.environmentIntensity = 0.22;
-          warmBedLight.intensity = 7.5;
-          sconceLight.intensity = 5.5;
-          ceilingFill.intensity = 4.2;
-          btnMood.textContent = "Mood: Evening";
-          btnMood.classList.add("active");
-        } else {
-          scene.background = new THREE.Color(0x12161f);
-          sunLight.intensity = 2.4;
-          hemi.intensity = 0.65;
-          fillLight.intensity = 0.65;
-          scene.environmentIntensity = 0.55;
-          warmBedLight.intensity = 3.2;
-          sconceLight.intensity = 2.4;
-          ceilingFill.intensity = 2.5;
-          btnMood.textContent = "Mood: Daylight";
-          btnMood.classList.remove("active");
-        }
-      }
-
-      // Smooth camera transition
-      let animTarget = null;
-      function setCameraView(viewName) {
-        // Coordinates in glTF Y-up meters: room X [0..5.4], Y [0..2.85], Z [-4.2..0]
-        const presets = {
-          dollhouse: {
-            pos: [7.6, 5.2, 3.6],
-            target: [2.7, 1.0, -2.2],
-            ceiling: false,
-            southCut: true,
-          },
-          bed: {
-            pos: [4.85, 1.48, -0.45],
-            target: [2.85, 1.15, -3.7],
-            ceiling: true,
-            southCut: false,
-          },
-          balcony: {
-            pos: [1.15, 1.45, -2.3],
-            target: [5.4, 1.18, -2.0],
-            ceiling: true,
-            southCut: false,
-          },
-          wardrobe: {
-            pos: [3.9, 1.45, -2.35],
-            target: [0.3, 1.35, -3.1],
-            ceiling: true,
-            southCut: false,
-          },
-          tv: {
-            pos: [3.95, 1.35, -3.2],
-            target: [4.05, 0.95, -0.05],
-            ceiling: true,
-            southCut: false,
-          },
-          top: {
-            pos: [2.9, 9.2, -2.2],
-            target: [2.9, 0.0, -2.2],
-            ceiling: false,
-            southCut: false,
-          },
-        };
-        const p = presets[viewName];
-        if (!p) return;
-
-        showCeiling = p.ceiling;
-        cutSouth = p.southCut;
-        applyVisibility();
-
-        animTarget = {
-          pos: new THREE.Vector3(...p.pos),
-          target: new THREE.Vector3(...p.target),
-        };
-
-        document.querySelectorAll("#views button").forEach((b) => {
-          b.classList.toggle("active", b.dataset.view === viewName);
-        });
-      }
-
-      const loader = new GLTFLoader();
-      loader.load(
-        "/output/bedroom.glb",
-        (gltf) => {
-          const root = gltf.scene;
-          root.traverse((obj) => {
-            if (obj.name) {
-              partsByName.set(obj.name, obj);
-            }
-            if (obj.isMesh) {
-              obj.castShadow = obj.name !== "balcony_glass";
-              obj.receiveShadow = true;
-            }
-          });
-          scene.add(root);
-          statusEl.classList.add("hidden");
-          setCameraView("dollhouse");
-          applyMood();
-        },
-        undefined,
-        (err) => {
-          statusEl.textContent = `Failed to load bedroom.glb: ${err?.message || err}`;
-        }
-      );
-
-      document.querySelectorAll("#views button").forEach((btn) => {
-        btn.addEventListener("click", () => setCameraView(btn.dataset.view));
-      });
-
-      btnCeiling.addEventListener("click", () => {
-        showCeiling = !showCeiling;
-        applyVisibility();
-      });
-
-      btnSouth.addEventListener("click", () => {
-        cutSouth = !cutSouth;
-        applyVisibility();
-      });
-
-      btnMood.addEventListener("click", () => {
-        nightMood = !nightMood;
-        applyMood();
-      });
-
-      // Keyboard WASD / Arrow movement
-      const keys = new Set();
-      window.addEventListener("keydown", (e) => keys.add(e.code));
-      window.addEventListener("keyup", (e) => keys.delete(e.code));
-      controls.addEventListener("start", () => {
-        animTarget = null;
-      });
-
-      const forward = new THREE.Vector3();
-      const right = new THREE.Vector3();
-      const clock = new THREE.Clock();
-
-      function animate() {
-        requestAnimationFrame(animate);
-        const dt = Math.min(clock.getDelta(), 0.05);
-
-        if (animTarget) {
-          camera.position.lerp(animTarget.pos, 0.1);
-          controls.target.lerp(animTarget.target, 0.1);
-          if (
-            camera.position.distanceTo(animTarget.pos) < 0.02 &&
-            controls.target.distanceTo(animTarget.target) < 0.02
-          ) {
-            animTarget = null;
-          }
-        }
-
-        if (keys.size > 0) {
-          const speed = 2.8 * dt;
-          camera.getWorldDirection(forward);
-          forward.y = 0;
-          forward.normalize();
-          right.crossVectors(forward, camera.up).normalize();
-          const delta = new THREE.Vector3();
-          if (keys.has("KeyW") || keys.has("ArrowUp")) delta.addScaledVector(forward, speed);
-          if (keys.has("KeyS") || keys.has("ArrowDown")) delta.addScaledVector(forward, -speed);
-          if (keys.has("KeyD") || keys.has("ArrowRight")) delta.addScaledVector(right, speed);
-          if (keys.has("KeyA") || keys.has("ArrowLeft")) delta.addScaledVector(right, -speed);
-          if (delta.lengthSq() > 0) {
-            animTarget = null;
-            camera.position.add(delta);
-            controls.target.add(delta);
-          }
-        }
-
-        controls.update();
-        renderer.render(scene, camera);
-      }
-      animate();
-
-      window.addEventListener("resize", () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
-    </script>
+    <script type="module" src="/app.js"></script>
   </body>
 </html>
