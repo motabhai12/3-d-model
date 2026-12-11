@@ -1,0 +1,20 @@
+{
+  "name": "3d-model",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/index.mjs",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "view": "node src/server.mjs",
+    "sculta": "sculta",
+    "test": "node src/index.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "sculta-3d": "^0.4.6",
+    "three": "^0.187.0"
+  }
+}
