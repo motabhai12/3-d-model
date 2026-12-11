@@ -15,24 +15,16 @@ export const meta = {
     cutawayWallPart: "wall_south",
     presets: [
       {
-        id: "dollhouse",
-        label: "Dollhouse 3D",
-        pos: [7.6, 5.2, 3.6],
-        target: [2.7, 1.0, -2.2],
-        ceiling: false,
-        southCut: true,
-      },
-      {
         id: "bed",
-        label: "Bed & Lounge",
+        label: "Bed & Lounge (Photo 1)",
         pos: [4.85, 1.48, -0.45],
-        target: [2.85, 1.15, -3.7],
+        target: [2.75, 1.12, -3.75],
         ceiling: true,
         southCut: false,
       },
       {
         id: "balcony",
-        label: "Balcony Glass",
+        label: "Balcony Glass (Photo 2)",
         pos: [1.15, 1.45, -2.3],
         target: [5.4, 1.18, -2.0],
         ceiling: true,
@@ -40,7 +32,7 @@ export const meta = {
       },
       {
         id: "wardrobe",
-        label: "Wardrobe & AC",
+        label: "Wardrobe & AC (Photo 3/4)",
         pos: [3.9, 1.45, -2.35],
         target: [0.3, 1.35, -3.1],
         ceiling: true,
@@ -48,11 +40,19 @@ export const meta = {
       },
       {
         id: "tv",
-        label: "TV Wall",
+        label: "TV Wall (Photo 5)",
         pos: [3.95, 1.35, -3.2],
         target: [4.05, 0.95, -0.05],
         ceiling: true,
         southCut: false,
+      },
+      {
+        id: "dollhouse",
+        label: "Dollhouse 3D",
+        pos: [7.6, 5.2, 3.6],
+        target: [2.7, 1.0, -2.2],
+        ceiling: false,
+        southCut: true,
       },
       {
         id: "top",

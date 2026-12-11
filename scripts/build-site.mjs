@@ -73,6 +73,8 @@ async function copyThreeVendor() {
     ["examples/jsm/controls/OrbitControls.js", "vendor/three/examples/jsm/controls/OrbitControls.js"],
     ["examples/jsm/loaders/GLTFLoader.js", "vendor/three/examples/jsm/loaders/GLTFLoader.js"],
     ["examples/jsm/environments/RoomEnvironment.js", "vendor/three/examples/jsm/environments/RoomEnvironment.js"],
+    ["examples/jsm/lights/RectAreaLightUniformsLib.js", "vendor/three/examples/jsm/lights/RectAreaLightUniformsLib.js"],
+    ["examples/jsm/lights/RectAreaLightTexturesLib.js", "vendor/three/examples/jsm/lights/RectAreaLightTexturesLib.js"],
     ["examples/jsm/utils/BufferGeometryUtils.js", "vendor/three/examples/jsm/utils/BufferGeometryUtils.js"],
     ["examples/jsm/utils/SkeletonUtils.js", "vendor/three/examples/jsm/utils/SkeletonUtils.js"],
   ];

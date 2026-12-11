@@ -187,15 +187,15 @@ a {
 
 .stage-overlay-bottom {
   position: absolute;
-  bottom: 14px;
-  left: 14px;
-  right: 14px;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   pointer-events: none;
 }
 
@@ -203,13 +203,13 @@ a {
 .toggle-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   pointer-events: auto;
   background: var(--bg-glass);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border);
-  padding: 6px;
-  border-radius: 11px;
+  padding: 4px;
+  border-radius: 9px;
 }
 
 .ui-btn {
@@ -217,10 +217,10 @@ a {
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 550;
-  padding: 6px 10px;
-  border-radius: 7px;
+  padding: 5px 8px;
+  border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
 }

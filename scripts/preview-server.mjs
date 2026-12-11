@@ -59,6 +59,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`3D Portfolio site (serving dist/) running at http://127.0.0.1:${PORT}`);
-});
+function startServer(port) {
+  server.once("error", (err) => {
+    if (err.code === "EADDRINUSE" && !process.env.PORT && port < 3020) {
+      startServer(port + 1);
+      return;
+    }
+    console.error(`Failed to start preview server on 127.0.0.1:${port}:`, err.message);
+    process.exit(1);
+  });
+
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`3D Portfolio site (serving dist/) running at http://127.0.0.1:${port}`);
+  });
+}
+
+startServer(PORT);
