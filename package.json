@@ -1,19 +1,14 @@
 {
   "name": "3d-model",
   "version": "1.0.0",
-  "description": "",
-  "main": "src/index.mjs",
+  "private": true,
+  "description": "Static 3D portfolio built with Sculta and Three.js",
+  "type": "module",
   "scripts": {
     "build": "node scripts/build-site.mjs",
-    "start": "node src/server.mjs",
-    "view": "node src/server.mjs",
-    "sculta": "sculta",
-    "test": "node scripts/build-site.mjs"
+    "view": "node scripts/preview-server.mjs",
+    "sculta": "sculta"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
   "dependencies": {
     "sculta-3d": "^0.4.6",
     "three": "^0.187.0"
