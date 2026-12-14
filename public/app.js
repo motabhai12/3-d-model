@@ -3,6 +3,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { StereoEffect } from "three/addons/effects/StereoEffect.js";
+import { VRButton } from "three/addons/webxr/VRButton.js";
 
 const container = document.getElementById("three-container");
 const loadingEl = document.getElementById("viewport-loading");
@@ -13,6 +15,18 @@ const presetBar = document.getElementById("preset-bar");
 const toggleBar = document.getElementById("toggle-bar");
 const tabPreview = document.getElementById("tab-preview");
 const tabBlueprint = document.getElementById("tab-blueprint");
+
+const btnTour = document.getElementById("btn-tour");
+const tourStyleSelect = document.getElementById("tour-style");
+const btnRecord = document.getElementById("btn-record");
+const btnVrWalk = document.getElementById("btn-vr-walk");
+const btnStereo = document.getElementById("btn-stereo");
+const webxrSlot = document.getElementById("webxr-slot");
+const tourTimeline = document.getElementById("tour-timeline");
+const tourScrubber = document.getElementById("tour-scrubber");
+const tourTimeEl = document.getElementById("tour-time");
+const btnTourStop = document.getElementById("btn-tour-stop");
+const controlsNote = document.getElementById("controls-note");
 
 const specCategory = document.getElementById("spec-category");
 const specTitle = document.getElementById("spec-title");
@@ -27,7 +41,7 @@ const galleryGridEl = document.getElementById("gallery-grid");
 
 RectAreaLightUniformsLib.init();
 
-// Crisp hardware-antialiased WebGLRenderer with ACES Filmic tone mapping
+// WebGLRenderer with WebXR + PreserveDrawingBuffer-friendly settings & ACES tone mapping
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -35,7 +49,11 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
 container.appendChild(renderer.domElement);
+
+const stereoEffect = new StereoEffect(renderer);
+stereoEffect.setEyeSeparation(0.064);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0f141e);
@@ -45,9 +63,19 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.35;
 
 const camera = new THREE.PerspectiveCamera(46, 1, 0.01, 120);
+const xrRig = new THREE.Group();
+xrRig.add(camera);
+scene.add(xrRig);
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
+
+// Mount WebXR button if browser supports XR
+if ("xr" in navigator) {
+  const vrBtn = VRButton.createButton(renderer);
+  webxrSlot.appendChild(vrBtn);
+}
 
 const gridHelper = new THREE.GridHelper(10, 20, 0x3b4863, 0x1e2636);
 gridHelper.visible = false;
@@ -70,7 +98,6 @@ const fillLight = new THREE.DirectionalLight(0xdce8ff, 0.25);
 fillLight.position.set(-5, 4, -4);
 scene.add(fillLight);
 
-// Soft window daylight + warm headboard cove (calibrated for RectAreaLight area integration)
 const balconyAreaLight = new THREE.RectAreaLight(0xf6f9ff, 0, 2.4, 2.2);
 balconyAreaLight.position.set(5.36, 1.2, -1.8);
 balconyAreaLight.lookAt(2.5, 1.0, -2.2);
@@ -91,7 +118,7 @@ warmLights[1].position.set(2.63, 2.02, -4.02);
 warmLights[2].position.set(2.8, 2.52, -2.3);
 warmLights.forEach((l) => scene.add(l));
 
-// Exterior Sunlit Skyline Backdrop (visible outside balcony glass)
+// Exterior Sunlit Skyline Backdrop
 const exteriorGroup = new THREE.Group();
 exteriorGroup.visible = false;
 {
@@ -457,6 +484,7 @@ let activeCategory = "All";
 let activeModel = null;
 let currentRoot = null;
 let currentParts = new Map();
+let fanPivotGroup = null;
 let currentMode = "3d";
 let animTarget = null;
 let autoRotate = false;
@@ -466,6 +494,22 @@ let showCeiling = false;
 let cutSouth = true;
 let nightMood = false;
 let currentBounds = null;
+let archToggleUpdater = null;
+
+// Video Tour, Recording, and VR State
+let tourPlaying = false;
+let tourActive = false;
+let tourProgress = 0; // 0..1
+let tourDuration = 16;
+let tourEvaluator = null;
+let tourHasDollhouseFinale = false;
+
+let vrWalkMode = false;
+let stereoMode = false;
+
+let mediaRecorder = null;
+let recordedChunks = [];
+let isRecording = false;
 
 function resizeRenderer() {
   const w = container.clientWidth || 640;
@@ -473,6 +517,8 @@ function resizeRenderer() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  renderer.setViewport(0, 0, w, h);
+  stereoEffect.setSize(w, h);
 }
 new ResizeObserver(resizeRenderer).observe(container);
 resizeRenderer();
@@ -486,6 +532,13 @@ function formatDims(stats, unit) {
   return `${stats.size.map((v) => Number(v.toFixed(1))).join(" × ")} ${unit}`;
 }
 
+function formatClock(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
 function setViewMode(mode) {
   currentMode = mode;
   document.querySelectorAll("#mode-tabs button").forEach((b) => {
@@ -496,10 +549,12 @@ function setViewMode(mode) {
     mediaPreview.classList.remove("visible");
     viewerControls.style.display = "flex";
   } else if (mode === "preview" && activeModel?.preview) {
+    stopTour();
     mediaPreviewImg.src = `/${activeModel.preview}`;
     mediaPreview.classList.add("visible");
     viewerControls.style.display = "none";
   } else if (mode === "blueprint" && activeModel?.blueprint) {
+    stopTour();
     mediaPreviewImg.src = `/${activeModel.blueprint}`;
     mediaPreview.classList.add("visible");
     viewerControls.style.display = "none";
@@ -559,10 +614,14 @@ function applyArchitectureVisibility() {
     const obj = currentParts.get(name);
     if (obj) obj.visible = showCeiling;
   }
+  if (fanPivotGroup) {
+    fanPivotGroup.visible = showCeiling;
+  }
   if (cfg.cutawayWallPart) {
     const w = currentParts.get(cfg.cutawayWallPart);
     if (w) w.visible = !cutSouth;
   }
+  if (archToggleUpdater) archToggleUpdater();
 }
 
 function applyMaterialFlags() {
@@ -576,6 +635,416 @@ function applyMaterialFlags() {
     }
   });
 }
+
+// --- Cinematic Video Tour Builders (Room Walkthrough + kevinbadi/blender-skills styles) ---
+function sampleKeyframes(kf, t) {
+  for (let i = 0; i < kf.length - 1; i++) {
+    const [t0, v0] = kf[i];
+    const [t1, v1] = kf[i + 1];
+    if (t >= t0 && t <= t1) {
+      const u = t1 === t0 ? 0 : (t - t0) / (t1 - t0);
+      const s = u * u * (3 - 2 * u); // Smoothstep BEZIER easing
+      return v0 + (v1 - v0) * s;
+    }
+  }
+  return kf[kf.length - 1][1];
+}
+
+function buildTourCurves(model) {
+  const cfg = model.viewerConfig;
+  const requestedStyle = tourStyleSelect ? tourStyleSelect.value : "auto";
+  const style =
+    requestedStyle === "auto"
+      ? cfg?.tourWaypoints?.length >= 2
+        ? "room"
+        : "dolly-rotate"
+      : requestedStyle;
+
+  if (style === "room" && cfg?.tourWaypoints?.length >= 2) {
+    const pts = cfg.tourWaypoints.map((w) => new THREE.Vector3(...w.pos));
+    const tgts = cfg.tourWaypoints.map((w) => new THREE.Vector3(...w.target));
+    const posCurve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
+    const tgtCurve = new THREE.CatmullRomCurve3(tgts, false, "centripetal", 0.5);
+    tourDuration = cfg.tourDurationSec || 18;
+    tourHasDollhouseFinale = Boolean(cfg.tourWaypoints[cfg.tourWaypoints.length - 1]?.southCut);
+    tourEvaluator = (t) => {
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      return {
+        pos: posCurve.getPointAt(eased),
+        target: tgtCurve.getPointAt(eased),
+        fov: 46,
+      };
+    };
+    return;
+  }
+
+  // Exterior showcase camera rigs from blender-skills (use cutaway on architectural scenes)
+  if (cfg) {
+    showCeiling = false;
+    cutSouth = true;
+    applyArchitectureVisibility();
+  }
+  tourHasDollhouseFinale = false;
+
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  if (currentBounds) {
+    currentBounds.getCenter(center);
+    currentBounds.getSize(size);
+  }
+  const maxDim = Math.max(size.x, size.y, size.z, 0.1);
+
+  if (style === "dolly-rotate") {
+    tourDuration = 6;
+    tourEvaluator = (t) => {
+      const s = t * t * (3 - 2 * t);
+      const angle = THREE.MathUtils.lerp(Math.PI * 0.18, Math.PI * 0.68, s);
+      const dist = THREE.MathUtils.lerp(maxDim * 1.85, maxDim * 1.12, s);
+      const height = THREE.MathUtils.lerp(maxDim * 0.78, maxDim * 0.42, s);
+      return {
+        pos: new THREE.Vector3(
+          center.x + Math.cos(angle) * dist,
+          center.y + height,
+          center.z + Math.sin(angle) * dist
+        ),
+        target: center.clone(),
+        fov: THREE.MathUtils.lerp(52, 36, s),
+      };
+    };
+  } else if (style === "crane-shot") {
+    tourDuration = 6;
+    tourEvaluator = (t) => {
+      const s = t * t * (3 - 2 * t);
+      const angle = THREE.MathUtils.lerp(Math.PI * 0.25, Math.PI * 0.42, s);
+      const dist = THREE.MathUtils.lerp(maxDim * 1.35, maxDim * 1.85, s);
+      const height = THREE.MathUtils.lerp(-maxDim * 0.08, maxDim * 1.08, s);
+      return {
+        pos: new THREE.Vector3(
+          center.x + Math.cos(angle) * dist,
+          center.y + height,
+          center.z + Math.sin(angle) * dist
+        ),
+        target: center.clone(),
+        fov: THREE.MathUtils.lerp(42, 52, s),
+      };
+    };
+  } else if (style === "slow-zoom") {
+    tourDuration = 6;
+    tourEvaluator = (t) => {
+      const s = t * t * (3 - 2 * t);
+      const startPos = new THREE.Vector3(
+        center.x + maxDim * 1.45,
+        center.y + maxDim * 0.85,
+        center.z + maxDim * 1.35
+      );
+      const endPos = new THREE.Vector3(
+        center.x + maxDim * 0.58,
+        center.y + maxDim * 0.34,
+        center.z + maxDim * 0.72
+      );
+      return {
+        pos: startPos.lerp(endPos, s),
+        target: center.clone(),
+        fov: THREE.MathUtils.lerp(54, 30, s),
+      };
+    };
+  } else if (style === "dynamic-full-loop") {
+    tourDuration = 10;
+    const kfYaw = [
+      [0.0, 25],
+      [0.14, 38],
+      [0.21, 115],
+      [0.35, 128],
+      [0.42, 205],
+      [0.56, 218],
+      [0.63, 295],
+      [0.77, 308],
+      [0.85, 362],
+      [1.0, 385],
+    ];
+    const kfPitch = [
+      [0.0, 20],
+      [0.14, 20],
+      [0.35, 34],
+      [0.56, 18],
+      [0.63, 45],
+      [0.77, 14],
+      [0.85, 28],
+      [1.0, 20],
+    ];
+    tourEvaluator = (t) => {
+      const yaw = THREE.MathUtils.degToRad(sampleKeyframes(kfYaw, t));
+      const pitch = THREE.MathUtils.degToRad(sampleKeyframes(kfPitch, t));
+      const dist = maxDim * 1.65;
+      const horiz = Math.cos(pitch) * dist;
+      return {
+        pos: new THREE.Vector3(
+          center.x + Math.cos(yaw) * horiz,
+          center.y + Math.sin(pitch) * dist,
+          center.z + Math.sin(yaw) * horiz
+        ),
+        target: center.clone(),
+        fov: 46,
+      };
+    };
+  } else {
+    // turntable / perfect-loop
+    tourDuration = 8;
+    tourEvaluator = (t) => {
+      const angle = t * Math.PI * 2 + Math.PI * 0.25;
+      const dist = maxDim * 1.65;
+      return {
+        pos: new THREE.Vector3(
+          center.x + Math.cos(angle) * dist,
+          center.y + maxDim * 0.62,
+          center.z + Math.sin(angle) * dist
+        ),
+        target: center.clone(),
+        fov: 46,
+      };
+    };
+  }
+}
+
+function applyTourAt(progress) {
+  if (!tourEvaluator) return;
+  const t = THREE.MathUtils.clamp(progress, 0, 1);
+  const frame = tourEvaluator(t);
+
+  if (tourHasDollhouseFinale) {
+    const shouldCut = t > 0.84;
+    if (showCeiling !== !shouldCut || cutSouth !== shouldCut) {
+      showCeiling = !shouldCut;
+      cutSouth = shouldCut;
+      applyArchitectureVisibility();
+    }
+  }
+
+  camera.position.copy(frame.pos);
+  controls.target.copy(frame.target);
+  if (Math.abs(camera.fov - frame.fov) > 0.05) {
+    camera.fov = frame.fov;
+    camera.updateProjectionMatrix();
+  }
+  controls.update();
+
+  tourScrubber.value = String(Math.round(t * 1000));
+  tourTimeEl.textContent = `${formatClock(t * tourDuration)} / ${formatClock(tourDuration)}`;
+}
+
+function startTour(fromStart = false) {
+  if (!currentRoot) return;
+  if (currentMode !== "3d") setViewMode("3d");
+  if (vrWalkMode) exitVrWalk();
+  animTarget = null;
+  buildTourCurves(activeModel);
+  if (fromStart || tourProgress >= 0.995) {
+    tourProgress = 0;
+  }
+  tourActive = true;
+  tourPlaying = true;
+  tourTimeline.hidden = false;
+  btnTour.textContent = "⏸ Pause Tour";
+  btnTour.classList.add("active");
+  applyTourAt(tourProgress);
+}
+
+function pauseTour() {
+  tourPlaying = false;
+  btnTour.textContent = "▶ Resume Tour";
+  btnTour.classList.remove("active");
+}
+
+function stopTour() {
+  tourPlaying = false;
+  tourActive = false;
+  tourProgress = 0;
+  tourTimeline.hidden = true;
+  btnTour.textContent = "▶ Video Tour";
+  btnTour.classList.remove("active");
+  if (!vrWalkMode && Math.abs(camera.fov - 46) > 0.1) {
+    camera.fov = 46;
+    camera.updateProjectionMatrix();
+  }
+}
+
+if (tourStyleSelect) {
+  tourStyleSelect.addEventListener("change", () => {
+    if (tourActive || tourPlaying) {
+      startTour(true);
+    }
+  });
+}
+
+btnTour.addEventListener("click", () => {
+  if (tourPlaying) {
+    pauseTour();
+  } else {
+    startTour(!tourActive);
+  }
+});
+
+btnTourStop.addEventListener("click", () => {
+  stopTour();
+});
+
+tourScrubber.addEventListener("input", () => {
+  if (!tourActive) buildTourCurves(activeModel);
+  tourActive = true;
+  pauseTour();
+  tourProgress = Number(tourScrubber.value) / 1000;
+  applyTourAt(tourProgress);
+});
+
+// --- WebM Video Recording ---
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state !== "inactive") {
+    mediaRecorder.stop();
+  }
+  isRecording = false;
+  btnRecord.textContent = "⏺ Record Video";
+  btnRecord.classList.remove("recording");
+}
+
+function startRecording() {
+  const canvas = renderer.domElement;
+  if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
+    alert("Video recording (MediaRecorder + captureStream) is not supported in this browser.");
+    return;
+  }
+
+  const mimeCandidates = [
+    "video/webm;codecs=vp9",
+    "video/webm;codecs=vp8",
+    "video/webm",
+  ];
+  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+
+  recordedChunks = [];
+  const stream = canvas.captureStream(30);
+  mediaRecorder = mimeType
+    ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 })
+    : new MediaRecorder(stream);
+
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = () => {
+    if (recordedChunks.length === 0) return;
+    const blob = new Blob(recordedChunks, { type: mimeType || "video/webm" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeModel?.id || "3d-model"}_tour.webm`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  isRecording = true;
+  btnRecord.textContent = "⏹ Stop Recording";
+  btnRecord.classList.add("recording");
+  startTour(true);
+  mediaRecorder.start(250);
+}
+
+btnRecord.addEventListener("click", () => {
+  if (isRecording) {
+    stopRecording();
+    pauseTour();
+  } else {
+    startRecording();
+  }
+});
+
+// --- First-Person 360° VR Walk + Stereo Split-Screen ---
+function enterVrWalk() {
+  if (!currentRoot) return;
+  if (currentMode !== "3d") setViewMode("3d");
+  stopTour();
+  vrWalkMode = true;
+  btnVrWalk.classList.add("active");
+  btnVrWalk.textContent = "Exit VR Walk";
+
+  const cfg = activeModel?.viewerConfig;
+  if (cfg?.vrStart) {
+    showCeiling = true;
+    cutSouth = false;
+    applyArchitectureVisibility();
+    camera.fov = 62;
+    camera.updateProjectionMatrix();
+    camera.position.set(...cfg.vrStart.pos);
+    const dir = new THREE.Vector3(...cfg.vrStart.target).sub(camera.position).normalize();
+    controls.target.copy(camera.position).addScaledVector(dir, 0.08);
+  } else if (currentBounds) {
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    currentBounds.getCenter(center);
+    currentBounds.getSize(size);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.1);
+    camera.fov = 58;
+    camera.updateProjectionMatrix();
+    camera.position.set(center.x, center.y + maxDim * 0.25, center.z + maxDim * 0.6);
+    const dir = center.clone().sub(camera.position).normalize();
+    controls.target.copy(camera.position).addScaledVector(dir, 0.08);
+  }
+  controls.enableZoom = false;
+  controls.rotateSpeed = -0.45; // Natural 360° head-look drag direction
+  controls.update();
+  controlsNote.textContent = "VR Walk: Drag to look 360° · WASD / Arrows to walk · Esc or Exit VR Walk";
+}
+
+function exitVrWalk() {
+  vrWalkMode = false;
+  btnVrWalk.classList.remove("active");
+  btnVrWalk.textContent = "🥽 VR 360° Walk";
+  camera.fov = 46;
+  camera.updateProjectionMatrix();
+  controls.enableZoom = true;
+  controls.rotateSpeed = 1.0;
+
+  // Restore clean orbit target in front of camera
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  controls.target.copy(camera.position).addScaledVector(dir, 1.5);
+  controls.update();
+  controlsNote.textContent = "Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to walk";
+}
+
+btnVrWalk.addEventListener("click", () => {
+  if (vrWalkMode) exitVrWalk();
+  else enterVrWalk();
+});
+
+btnStereo.addEventListener("click", () => {
+  stereoMode = !stereoMode;
+  btnStereo.classList.toggle("active", stereoMode);
+  btnStereo.textContent = stereoMode ? "Stereo: On" : "Stereo Split";
+  if (stereoMode && !vrWalkMode) {
+    enterVrWalk();
+  }
+  resizeRenderer();
+});
+
+// WebXR Headset Session Positioning
+renderer.xr.addEventListener("sessionstart", () => {
+  stopTour();
+  const cfg = activeModel?.viewerConfig;
+  if (cfg?.vrStart) {
+    showCeiling = true;
+    cutSouth = false;
+    applyArchitectureVisibility();
+    xrRig.position.set(cfg.vrStart.pos[0], 0, cfg.vrStart.pos[2]);
+  } else if (currentBounds) {
+    const center = new THREE.Vector3();
+    currentBounds.getCenter(center);
+    xrRig.position.set(center.x, 0, center.z + 1.5);
+  }
+});
+
+renderer.xr.addEventListener("sessionend", () => {
+  xrRig.position.set(0, 0, 0);
+});
 
 function frameGenericView(kind) {
   if (!currentBounds) return;
@@ -602,6 +1071,7 @@ function frameGenericView(kind) {
 function renderViewerControls(model) {
   presetBar.innerHTML = "";
   toggleBar.innerHTML = "";
+  archToggleUpdater = null;
 
   const cfg = model.viewerConfig;
   if (cfg?.presets?.length) {
@@ -610,10 +1080,11 @@ function renderViewerControls(model) {
       btn.className = `ui-btn${idx === 0 ? " active" : ""}`;
       btn.textContent = preset.label;
       btn.addEventListener("click", () => {
+        stopTour();
+        if (vrWalkMode) exitVrWalk();
         showCeiling = Boolean(preset.ceiling);
         cutSouth = Boolean(preset.southCut);
         applyArchitectureVisibility();
-        updateArchToggleLabels();
         animTarget = {
           pos: new THREE.Vector3(...preset.pos),
           target: new THREE.Vector3(...preset.target),
@@ -635,6 +1106,8 @@ function renderViewerControls(model) {
       btn.className = `ui-btn${idx === 0 ? " active" : ""}`;
       btn.textContent = g.label;
       btn.addEventListener("click", () => {
+        stopTour();
+        if (vrWalkMode) exitVrWalk();
         frameGenericView(g.id);
         presetBar.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
@@ -647,7 +1120,7 @@ function renderViewerControls(model) {
   let southBtn = null;
   let moodBtn = null;
 
-  function updateArchToggleLabels() {
+  archToggleUpdater = () => {
     if (ceilingBtn) {
       ceilingBtn.textContent = `Ceiling: ${showCeiling ? "On" : "Off"}`;
       ceilingBtn.classList.toggle("active", showCeiling);
@@ -660,7 +1133,7 @@ function renderViewerControls(model) {
       moodBtn.textContent = `Mood: ${nightMood ? "Evening" : "Daylight"}`;
       moodBtn.classList.toggle("active", nightMood);
     }
-  }
+  };
 
   if (cfg) {
     if (cfg.ceilingParts?.length) {
@@ -669,7 +1142,6 @@ function renderViewerControls(model) {
       ceilingBtn.addEventListener("click", () => {
         showCeiling = !showCeiling;
         applyArchitectureVisibility();
-        updateArchToggleLabels();
       });
       toggleBar.appendChild(ceilingBtn);
     }
@@ -679,7 +1151,6 @@ function renderViewerControls(model) {
       southBtn.addEventListener("click", () => {
         cutSouth = !cutSouth;
         applyArchitectureVisibility();
-        updateArchToggleLabels();
       });
       toggleBar.appendChild(southBtn);
     }
@@ -689,11 +1160,11 @@ function renderViewerControls(model) {
       moodBtn.addEventListener("click", () => {
         nightMood = !nightMood;
         applyMood(true);
-        updateArchToggleLabels();
+        archToggleUpdater();
       });
       toggleBar.appendChild(moodBtn);
     }
-    updateArchToggleLabels();
+    archToggleUpdater();
   } else {
     const rotateBtn = document.createElement("button");
     rotateBtn.className = `ui-btn${autoRotate ? " active" : ""}`;
@@ -782,6 +1253,10 @@ function renderInspector(model) {
 }
 
 async function selectModel(model, updateHash = true) {
+  stopTour();
+  if (isRecording) stopRecording();
+  if (vrWalkMode) exitVrWalk();
+
   activeModel = model;
   if (updateHash) {
     history.replaceState(null, "", `#model=${encodeURIComponent(model.id)}`);
@@ -800,6 +1275,10 @@ async function selectModel(model, updateHash = true) {
   if (currentRoot) {
     scene.remove(currentRoot);
     currentRoot = null;
+  }
+  if (fanPivotGroup) {
+    scene.remove(fanPivotGroup);
+    fanPivotGroup = null;
   }
   currentParts = new Map();
   autoRotate = false;
@@ -820,6 +1299,18 @@ async function selectModel(model, updateHash = true) {
         }
       });
       scene.add(currentRoot);
+
+      // Re-parent ceiling fan around its exact pivot so blades spin smoothly in real time
+      const cfg = model.viewerConfig;
+      if (cfg?.fanPart && cfg?.fanPivot && currentParts.has(cfg.fanPart)) {
+        const fanObj = currentParts.get(cfg.fanPart);
+        const [px, py, pz] = cfg.fanPivot;
+        fanPivotGroup = new THREE.Group();
+        fanPivotGroup.position.set(px, py, pz);
+        fanObj.position.sub(fanPivotGroup.position);
+        fanPivotGroup.add(fanObj);
+        scene.add(fanPivotGroup);
+      }
 
       currentBounds = new THREE.Box3().setFromObject(currentRoot);
       const center = new THREE.Vector3();
@@ -848,7 +1339,6 @@ async function selectModel(model, updateHash = true) {
       gridHelper.position.y = currentBounds.min.y - 0.001;
       gridHelper.scale.setScalar(Math.max(0.1, maxDim / 3));
 
-      const cfg = model.viewerConfig;
       if (cfg?.presets?.length) {
         const first = cfg.presets[0];
         showCeiling = Boolean(first.ceiling);
@@ -945,58 +1435,87 @@ function renderFilters() {
   }
 }
 
-// WASD / Arrow movement
+// WASD / Arrow movement + Esc exits VR Walk
 const keys = new Set();
-window.addEventListener("keydown", (e) => keys.add(e.code));
+window.addEventListener("keydown", (e) => {
+  keys.add(e.code);
+  if (e.code === "Escape" && vrWalkMode) exitVrWalk();
+});
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 controls.addEventListener("start", () => {
   animTarget = null;
+  if (tourPlaying) pauseTour();
 });
 
 const forward = new THREE.Vector3();
 const right = new THREE.Vector3();
 const clock = new THREE.Clock();
 
-function animate() {
-  requestAnimationFrame(animate);
+renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  if (animTarget) {
-    camera.position.lerp(animTarget.pos, 0.12);
-    controls.target.lerp(animTarget.target, 0.12);
-    if (
-      camera.position.distanceTo(animTarget.pos) < 0.005 &&
-      controls.target.distanceTo(animTarget.target) < 0.005
-    ) {
-      animTarget = null;
-    }
+  // Subtle ambient ceiling fan rotation when visible
+  if (fanPivotGroup && fanPivotGroup.visible) {
+    fanPivotGroup.rotation.y += dt * 1.9;
   }
 
-  if (keys.size > 0 && currentMode === "3d") {
-    const maxDim = currentBounds
-      ? Math.max(...currentBounds.getSize(new THREE.Vector3()).toArray(), 0.2)
-      : 2;
-    const speed = maxDim * 0.65 * dt;
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    forward.normalize();
-    right.crossVectors(forward, camera.up).normalize();
-    const delta = new THREE.Vector3();
-    if (keys.has("KeyW") || keys.has("ArrowUp")) delta.addScaledVector(forward, speed);
-    if (keys.has("KeyS") || keys.has("ArrowDown")) delta.addScaledVector(forward, -speed);
-    if (keys.has("KeyD") || keys.has("ArrowRight")) delta.addScaledVector(right, speed);
-    if (keys.has("KeyA") || keys.has("ArrowLeft")) delta.addScaledVector(right, -speed);
-    if (delta.lengthSq() > 0) {
-      animTarget = null;
-      camera.position.add(delta);
-      controls.target.add(delta);
+  if (!renderer.xr.isPresenting) {
+    if (tourPlaying) {
+      tourProgress += dt / tourDuration;
+      if (tourProgress >= 1) {
+        if (isRecording) {
+          applyTourAt(1);
+          stopRecording();
+          pauseTour();
+        } else {
+          tourProgress = 0; // Seamless loop
+        }
+      }
+      if (tourPlaying) {
+        applyTourAt(tourProgress);
+      }
+    } else if (animTarget) {
+      camera.position.lerp(animTarget.pos, 0.12);
+      controls.target.lerp(animTarget.target, 0.12);
+      if (
+        camera.position.distanceTo(animTarget.pos) < 0.005 &&
+        controls.target.distanceTo(animTarget.target) < 0.005
+      ) {
+        animTarget = null;
+      }
     }
+
+    if (keys.size > 0 && currentMode === "3d") {
+      if (tourPlaying) pauseTour();
+      const maxDim = currentBounds
+        ? Math.max(...currentBounds.getSize(new THREE.Vector3()).toArray(), 0.2)
+        : 2;
+      const speed = (vrWalkMode ? 1.8 : maxDim * 0.65) * dt;
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      forward.normalize();
+      right.crossVectors(forward, camera.up).normalize();
+      const delta = new THREE.Vector3();
+      if (keys.has("KeyW") || keys.has("ArrowUp")) delta.addScaledVector(forward, speed);
+      if (keys.has("KeyS") || keys.has("ArrowDown")) delta.addScaledVector(forward, -speed);
+      if (keys.has("KeyD") || keys.has("ArrowRight")) delta.addScaledVector(right, speed);
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) delta.addScaledVector(right, -speed);
+      if (delta.lengthSq() > 0) {
+        animTarget = null;
+        camera.position.add(delta);
+        controls.target.add(delta);
+      }
+    }
+
+    controls.update();
   }
 
-  controls.update();
-  renderer.render(scene, camera);
-}
-animate();
+  if (stereoMode && !renderer.xr.isPresenting) {
+    stereoEffect.render(scene, camera);
+  } else {
+    renderer.render(scene, camera);
+  }
+});
 
 async function init() {
   const res = await fetch("/manifest.json");

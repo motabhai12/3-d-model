@@ -21,18 +21,18 @@
           <div class="brand-mark">3D</div>
           <div>
             <h1>3D Model Portfolio</h1>
-            <p>Parametric CAD &amp; Architectural Visualizations built with Sculta</p>
+            <p>Interactive Walkthroughs, Video Tours &amp; WebXR VR built with Sculta</p>
           </div>
         </div>
         <div class="topbar-meta">
           <span class="pill-badge ok" id="model-count-badge">Loading portfolio…</span>
-          <span class="pill-badge">Interactive WebGL · GLB + Studio Renders</span>
+          <span class="pill-badge">Video Tour · WebM Export · 360° VR</span>
         </div>
       </header>
 
       <main>
         <section class="stage-grid">
-          <div class="viewport-card">
+          <div class="viewport-card" id="viewport-card">
             <div id="three-container"></div>
             <div id="media-preview" class="media-preview">
               <img id="media-preview-img" alt="Studio preview" />
@@ -44,11 +44,34 @@
                 <button class="ui-btn" data-mode="preview" id="tab-preview">4-View Render</button>
                 <button class="ui-btn" data-mode="blueprint" id="tab-blueprint" hidden>Blueprint SVG</button>
               </div>
+
+              <div class="overlay-actions" id="experience-bar">
+                <select class="ui-select" id="tour-style" aria-label="Camera animation style">
+                  <option value="auto">Auto Tour</option>
+                  <option value="turntable">Turntable 360°</option>
+                  <option value="dolly-rotate">Dolly + Rotate</option>
+                  <option value="crane-shot">Crane Reveal</option>
+                  <option value="slow-zoom">Slow Zoom</option>
+                  <option value="dynamic-full-loop">Dynamic Speed-Ramp</option>
+                </select>
+                <button class="ui-btn accent-btn" id="btn-tour">▶ Video Tour</button>
+                <button class="ui-btn" id="btn-record">⏺ Record Video</button>
+                <button class="ui-btn" id="btn-vr-walk">🥽 VR 360° Walk</button>
+                <button class="ui-btn" id="btn-stereo">Stereo Split</button>
+                <div id="webxr-slot"></div>
+              </div>
             </div>
 
             <div class="stage-overlay-bottom" id="viewer-controls">
-              <div class="preset-bar" id="preset-bar"></div>
-              <div class="toggle-bar" id="toggle-bar"></div>
+              <div class="tour-timeline" id="tour-timeline" hidden>
+                <span class="tour-time" id="tour-time">0:00 / 0:18</span>
+                <input type="range" id="tour-scrubber" min="0" max="1000" value="0" aria-label="Video tour timeline" />
+                <button class="ui-btn" id="btn-tour-stop">Stop</button>
+              </div>
+              <div class="bottom-bars">
+                <div class="preset-bar" id="preset-bar"></div>
+                <div class="toggle-bar" id="toggle-bar"></div>
+              </div>
             </div>
 
             <div class="viewport-loading" id="viewport-loading">Loading 3D model…</div>
@@ -66,7 +89,9 @@
             <div class="inspector-actions">
               <a class="cta-btn primary" id="btn-download-glb" href="#" download>Download .GLB</a>
               <a class="cta-btn" id="btn-download-svg" href="#" download hidden>Download Blueprint .SVG</a>
-              <div class="controls-note">Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to move</div>
+              <div class="controls-note" id="controls-note">
+                Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to walk
+              </div>
             </div>
           </aside>
         </section>

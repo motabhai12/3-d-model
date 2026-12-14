@@ -192,11 +192,88 @@ a {
   right: 10px;
   z-index: 5;
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.bottom-bars {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  pointer-events: none;
+}
+
+.tour-timeline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border-radius: 9px;
+}
+
+.tour-timeline[hidden] {
+  display: none;
+}
+
+.tour-timeline input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tour-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  min-width: 72px;
+}
+
+.ui-btn.accent-btn {
+  background: rgba(122, 162, 247, 0.16);
+  border-color: rgba(122, 162, 247, 0.35);
+  color: #dbe7ff;
+}
+
+.ui-btn.recording {
+  background: rgba(247, 118, 142, 0.24);
+  border-color: #f7768e;
+  color: #ffdce3;
+}
+
+.ui-select {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 550;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ui-select option {
+  background: #121722;
+  color: #eef2f8;
+}
+
+#webxr-slot button {
+  position: static !important;
+  width: auto !important;
+  padding: 5px 9px !important;
+  border: 1px solid rgba(79, 209, 165, 0.45) !important;
+  border-radius: 6px !important;
+  background: rgba(79, 209, 165, 0.14) !important;
+  color: var(--ok) !important;
+  font: 550 11px/1.2 Inter, system-ui, sans-serif !important;
+  opacity: 1 !important;
+  cursor: pointer !important;
 }
 
 .preset-bar,
