@@ -103,7 +103,7 @@ async function copyThreeVendor() {
   }
 }
 
-async function compileScultaModel(engine, { id, title, category, description, unit, hasCutaway, hasBlueprint, viewerConfig, buildScript }) {
+async function compileScultaModel(engine, { id, title, category, description, unit, hasCutaway, hasBlueprint, videos, viewerConfig, buildScript }) {
   const session = engine.createSession();
   let summary;
   let glbBytes;
@@ -170,6 +170,7 @@ async function compileScultaModel(engine, { id, title, category, description, un
     glb: glbPath,
     preview: previewPath,
     blueprint: blueprintPath,
+    videos: Array.isArray(videos) ? videos : [],
     stats: summary,
     viewerConfig: viewerConfig || null,
   };
@@ -254,12 +255,38 @@ async function main() {
     }
   }
 
+  const walkthroughVideos = [];
+  for (const m of manifestModels) {
+    for (const v of m.videos || []) {
+      const videoOnDisk = resolve(PUBLIC_DIR, v.file);
+      const videoExists = await stat(videoOnDisk)
+        .then((s) => s.isFile() && s.size > 0)
+        .catch(() => false);
+      if (videoExists) {
+        let posterPath = m.preview || null;
+        if (v.poster) {
+          const customPoster = resolve(PUBLIC_DIR, v.poster);
+          const customExists = await stat(customPoster)
+            .then((s) => s.isFile() && s.size > 0)
+            .catch(() => false);
+          if (customExists) posterPath = v.poster;
+        }
+        walkthroughVideos.push({
+          ...v,
+          poster: posterPath,
+          modelTitle: m.title,
+        });
+      }
+    }
+  }
+
   const manifest = {
     generatedAt: new Date().toISOString(),
     models: manifestModels,
+    walkthroughVideos,
   };
   await writeFile(resolve(DIST_DIR, "manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
-  console.log(`Portfolio build complete -> dist/ (${manifestModels.length} models)`);
+  console.log(`Portfolio build complete -> dist/ (${manifestModels.length} models, ${walkthroughVideos.length} videos)`);
 }
 
 main().catch((err) => {

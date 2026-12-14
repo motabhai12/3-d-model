@@ -7,10 +7,14 @@
   "scripts": {
     "build": "node scripts/build-site.mjs",
     "view": "node scripts/preview-server.mjs",
+    "render:video": "node scripts/render-walkthrough-video.mjs",
     "sculta": "sculta"
   },
   "dependencies": {
     "sculta-3d": "^0.4.6",
     "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "webm-muxer": "^5.1.4"
   }
 }

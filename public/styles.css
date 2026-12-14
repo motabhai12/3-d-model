@@ -598,3 +598,120 @@ a {
   font-size: 11.5px;
   color: var(--muted);
 }
+
+/* Walkthrough Videos Section */
+.videos-section {
+  margin-bottom: 36px;
+}
+
+.section-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.videos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 760px));
+  gap: 20px;
+}
+
+@media (max-width: 600px) {
+  .videos-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.video-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.32);
+}
+
+.video-player-wrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #090c12;
+}
+
+.video-player-wrap video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.video-card-body {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.video-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--accent);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.video-card-body h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 680;
+}
+
+.video-card-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.video-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.video-card-actions .cta-btn {
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+/* Fullscreen clean capture mode for automated video rendering */
+body.clean-capture .topbar,
+body.clean-capture .inspector-card,
+body.clean-capture .stage-overlay-top,
+body.clean-capture .stage-overlay-bottom,
+body.clean-capture .videos-section,
+body.clean-capture section:last-of-type {
+  display: none !important;
+}
+
+body.clean-capture .shell {
+  max-width: none;
+  padding: 0;
+}
+
+body.clean-capture .stage-grid {
+  display: block;
+  margin: 0;
+}
+
+body.clean-capture .viewport-card {
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+}

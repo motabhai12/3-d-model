@@ -9,6 +9,20 @@ export const meta = {
   unit: "mm",
   hasCutaway: true,
   hasBlueprint: false,
+  videos: [
+    {
+      id: "bedroom-walkthrough",
+      modelId: "bedroom",
+      title: "Walking In Through the Bedroom Door",
+      file: "videos/bedroom-walkthrough.webm",
+      poster: "videos/bedroom-walkthrough-poster.jpg",
+      style: "walk-in-door",
+      duration: "0:12",
+      resolution: "1280×720 · 24fps",
+      summary:
+        "First-person gimbal walkthrough stepping through the walnut entry doorway past the brass sconce, backlit fluted headboard, sunlit balcony curtains, TV wall, navy armchair, and 3-door loft wardrobe.",
+    },
+  ],
   viewerConfig: {
     supportsMood: true,
     ceilingParts: ["ceiling_slab", "ceiling_soffit", "downlights", "ceiling_fan"],
@@ -19,6 +33,17 @@ export const meta = {
       pos: [3.1, 1.55, -1.65],
       target: [3.1, 1.35, -3.85],
     },
+    walkInDoorDurationSec: 12,
+    walkInDoorWaypoints: [
+      { pos: [1.94, 1.50, -4.55], target: [2.15, 1.24, -1.65] },
+      { pos: [1.98, 1.50, -3.72], target: [3.20, 1.22, -2.35] },
+      { pos: [2.15, 1.48, -2.95], target: [4.35, 1.22, -3.15] },
+      { pos: [2.45, 1.46, -2.25], target: [5.38, 1.22, -1.95] },
+      { pos: [3.05, 1.44, -2.05], target: [4.05, 1.02, -0.25] },
+      { pos: [3.10, 1.46, -2.15], target: [0.65, 1.30, -2.25] },
+      { pos: [3.45, 1.46, -1.45], target: [1.75, 1.20, -3.45] },
+      { pos: [4.58, 1.46, -0.52], target: [3.20, 1.12, -3.70] },
+    ],
     tourDurationSec: 18,
     tourWaypoints: [
       { pos: [4.85, 1.48, -0.55], target: [2.75, 1.15, -3.75], ceiling: true, southCut: false },

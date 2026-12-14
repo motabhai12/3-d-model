@@ -13,7 +13,10 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".glb": "model/gltf-binary",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".hdr": "application/octet-stream",
   ".svg": "image/svg+xml",
+  ".webm": "video/webm",
 };
 
 function safeResolve(baseDir, reqPath) {

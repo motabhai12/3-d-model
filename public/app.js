@@ -44,6 +44,8 @@ const btnDownloadSvg = document.getElementById("btn-download-svg");
 const modelCountBadge = document.getElementById("model-count-badge");
 const filterPillsEl = document.getElementById("filter-pills");
 const galleryGridEl = document.getElementById("gallery-grid");
+const videosSectionEl = document.getElementById("videos-section");
+const videosGridEl = document.getElementById("videos-grid");
 
 RectAreaLightUniformsLib.init();
 
@@ -574,6 +576,7 @@ let stereoMode = false;
 let mediaRecorder = null;
 let recordedChunks = [];
 let isRecording = false;
+let autoShootRunning = false;
 
 function resizeRenderer() {
   const w = container.clientWidth || 640;
@@ -730,10 +733,40 @@ function buildTourCurves(model) {
   const requestedStyle = tourStyleSelect ? tourStyleSelect.value : "auto";
   const style =
     requestedStyle === "auto"
-      ? cfg?.tourWaypoints?.length >= 2
-        ? "room"
-        : "dolly-rotate"
+      ? cfg?.walkInDoorWaypoints?.length >= 2
+        ? "walk-in-door"
+        : cfg?.tourWaypoints?.length >= 2
+          ? "room"
+          : "dolly-rotate"
       : requestedStyle;
+
+  if (style === "walk-in-door" && cfg?.walkInDoorWaypoints?.length >= 2) {
+    showCeiling = true;
+    cutSouth = false;
+    applyArchitectureVisibility();
+
+    const pts = cfg.walkInDoorWaypoints.map((w) => new THREE.Vector3(...w.pos));
+    const tgts = cfg.walkInDoorWaypoints.map((w) => new THREE.Vector3(...w.target));
+    const posCurve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
+    const tgtCurve = new THREE.CatmullRomCurve3(tgts, false, "centripetal", 0.5);
+    tourDuration = cfg.walkInDoorDurationSec || 16;
+    tourHasDollhouseFinale = false;
+    tourEvaluator = (t) => {
+      // Smooth acceleration from doorway + gentle decelerate at hero framing
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const pos = posCurve.getPointAt(eased);
+      const target = tgtCurve.getPointAt(eased);
+      // Subtle human walking stride bob (peaks softly mid-walk, zero at start/end)
+      const stride = Math.sin(t * Math.PI * 14) * 0.008 * Math.sin(t * Math.PI);
+      pos.y += stride;
+      return {
+        pos,
+        target,
+        fov: 48,
+      };
+    };
+    return;
+  }
 
   if (style === "room" && cfg?.tourWaypoints?.length >= 2) {
     const pts = cfg.tourWaypoints.map((w) => new THREE.Vector3(...w.pos));
@@ -1462,6 +1495,64 @@ async function selectModel(model, updateHash = true) {
   );
 }
 
+function renderWalkthroughVideos() {
+  const videos = manifest.walkthroughVideos || [];
+  if (!videosSectionEl || !videosGridEl) return;
+  if (videos.length === 0) {
+    videosSectionEl.hidden = true;
+    return;
+  }
+
+  videosSectionEl.hidden = false;
+  videosGridEl.innerHTML = "";
+  for (const vid of videos) {
+    const card = document.createElement("article");
+    card.className = "video-card";
+    const posterAttr = vid.poster ? ` poster="/${vid.poster}"` : "";
+    card.innerHTML = `
+      <div class="video-player-wrap">
+        <video src="/${vid.file}" controls playsinline preload="metadata"${posterAttr}></video>
+      </div>
+      <div class="video-card-body">
+        <div class="video-meta-row">
+          <span>${vid.modelTitle || "3D Room"}</span>
+          <span>${vid.duration || "0:16"} · ${vid.resolution || "720p"}</span>
+        </div>
+        <h3>${vid.title}</h3>
+        <p>${vid.summary || ""}</p>
+        <div class="video-card-actions">
+          <button class="cta-btn primary" type="button" data-play-live="1">▶ Play Live in 3D</button>
+          <a class="cta-btn" href="/${vid.file}" download="${vid.id}.webm">Download .WEBM</a>
+        </div>
+      </div>
+    `;
+
+    card.querySelector("[data-play-live]")?.addEventListener("click", () => {
+      const targetModel = manifest.models.find((m) => m.id === vid.modelId) || manifest.models[0];
+      if (!targetModel) return;
+      const runLive = () => {
+        if (tourStyleSelect) tourStyleSelect.value = vid.style || "walk-in-door";
+        startTour(true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+      if (activeModel?.id === targetModel.id && currentRoot) {
+        runLive();
+      } else {
+        selectModel(targetModel).then(() => {
+          const wait = setInterval(() => {
+            if (currentRoot) {
+              clearInterval(wait);
+              runLive();
+            }
+          }, 80);
+        });
+      }
+    });
+
+    videosGridEl.appendChild(card);
+  }
+}
+
 function renderGallery() {
   const filtered =
     activeCategory === "All"
@@ -1542,6 +1633,7 @@ const right = new THREE.Vector3();
 const clock = new THREE.Clock();
 
 renderer.setAnimationLoop(() => {
+  if (autoShootRunning) return;
   const dt = Math.min(clock.getDelta(), 0.05);
 
   if (fanPivotGroup && fanPivotGroup.visible) {
@@ -1612,6 +1704,134 @@ renderer.setAnimationLoop(() => {
   }
 });
 
+async function runAutoShoot(styleName) {
+  const sendLog = (msg) =>
+    fetch("/__log", { method: "POST", body: String(msg) }).catch(() => {});
+
+  autoShootRunning = true;
+  document.body.classList.add("clean-capture");
+  resizeRenderer();
+  await sendLog("Waiting for model + HDRI...");
+
+  // Wait until model + Poly Haven textures + HDRI have loaded
+  await new Promise((resolve) => {
+    const check = () => {
+      if (currentRoot && interiorHdriEnv) {
+        setTimeout(resolve, 600);
+      } else {
+        setTimeout(check, 150);
+      }
+    };
+    check();
+  });
+
+  if (tourStyleSelect) tourStyleSelect.value = styleName;
+  buildTourCurves(activeModel);
+  applyMood(Boolean(activeModel?.viewerConfig?.supportsMood));
+  applyArchitectureVisibility();
+
+  const width = 1280;
+  const height = 720;
+  renderer.setPixelRatio(1);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false);
+  renderer.setViewport(0, 0, width, height);
+  composer.setSize(width, height);
+  gtaoPass.setSize(width, height);
+  gtaoPass.updateGtaoMaterial({ samples: 6 });
+
+  // Render static shadow map once for the first frame instead of 336x on CPU SwiftShader
+  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.autoUpdate = true;
+
+  const { Muxer, ArrayBufferTarget } = await import("/vendor/webm-muxer/webm-muxer.mjs");
+  const fps = 24;
+  const totalFrames = Math.round(tourDuration * fps);
+  await sendLog(`Encoding ${totalFrames} frames (${width}x${height} @ ${fps}fps)...`);
+
+  const codecStr = "vp8";
+  const muxCodec = "V_VP8";
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: muxCodec, width, height, frameRate: fps },
+    fastStart: "in-memory",
+  });
+
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (err) => {
+      sendLog(`Encoder error: ${err.message}`);
+      document.title = `AUTOSHOOT_ERR:${err.message}`;
+    },
+  });
+  encoder.configure({
+    codec: codecStr,
+    width,
+    height,
+    bitrate: 5_000_000,
+    framerate: fps,
+  });
+
+  const canvas = renderer.domElement;
+  for (let i = 0; i < totalFrames; i++) {
+    const t = i / Math.max(1, totalFrames - 1);
+    if (fanPivotGroup && fanPivotGroup.visible) {
+      fanPivotGroup.rotation.y += (1 / fps) * 1.9;
+    }
+    applyTourAt(t);
+    composer.render();
+    if (i === 0) {
+      renderer.shadowMap.autoUpdate = false;
+    }
+    if (i === Math.round(totalFrames * 0.78)) {
+      const posterBlob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.92)
+      );
+      if (posterBlob) {
+        await fetch("/__upload-poster", {
+          method: "POST",
+          headers: { "Content-Type": "image/jpeg" },
+          body: posterBlob,
+        }).catch(() => {});
+      }
+    }
+
+    const frame = new VideoFrame(canvas, {
+      timestamp: Math.round(i * (1_000_000 / fps)),
+    });
+    encoder.encode(frame, { keyFrame: i % 48 === 0 });
+    frame.close();
+
+    // Yield every frame and backpressure encoder queue so SwiftShader + VideoEncoder never stall
+    while (encoder.encodeQueueSize > 4) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await new Promise((r) => setTimeout(r, 0));
+
+    if (i % 20 === 0 || i === totalFrames - 1) {
+      await sendLog(`Frame ${i + 1}/${totalFrames}`);
+    }
+  }
+
+  await sendLog("Flushing encoder...");
+  await encoder.flush();
+  muxer.finalize();
+
+  const res = await fetch("/__upload-video", {
+    method: "POST",
+    headers: { "Content-Type": "video/webm" },
+    body: target.buffer,
+  });
+  if (!res.ok) {
+    throw new Error(`Upload failed (${res.status})`);
+  }
+  await sendLog("Upload complete!");
+  document.title = "AUTOSHOOT_DONE";
+}
+
 async function init() {
   const res = await fetch("/manifest.json");
   if (!res.ok) {
@@ -1621,7 +1841,11 @@ async function init() {
   modelCountBadge.textContent = `${manifest.models.length} Model${manifest.models.length === 1 ? "" : "s"}`;
 
   renderFilters();
+  renderWalkthroughVideos();
   renderGallery();
+
+  const params = new URLSearchParams(location.search);
+  const autoshoot = params.get("autoshoot");
 
   const hashMatch = location.hash.match(/model=([^&]+)/);
   const requestedId = hashMatch ? decodeURIComponent(hashMatch[1]) : null;
@@ -1630,6 +1854,11 @@ async function init() {
 
   if (initial) {
     selectModel(initial, false);
+    if (autoshoot) {
+      runAutoShoot(autoshoot).catch((err) => {
+        document.title = `AUTOSHOOT_ERR:${err?.message || err}`;
+      });
+    }
   } else {
     loadingEl.textContent = "No models found. Add a model to src/models/ or custom-models/ and rebuild.";
   }
