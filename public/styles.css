@@ -244,6 +244,92 @@ a {
   color: #dbe7ff;
 }
 
+.ui-btn.tour-cta-btn {
+  background: rgba(79, 209, 165, 0.18);
+  border-color: rgba(79, 209, 165, 0.45);
+  color: #9ff5d7;
+  font-weight: 650;
+}
+
+.ui-btn.tour-cta-btn.active {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #0b0e14;
+}
+
+/* Virtual Tour Radar Minimap, Tooltip, and Bottom Step Bar */
+.vtour-minimap {
+  position: absolute;
+  top: 62px;
+  right: 14px;
+  z-index: 6;
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+.vtour-minimap-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 5px;
+  text-align: center;
+}
+
+#vtour-radar {
+  display: block;
+  border-radius: 7px;
+  background: rgba(10, 13, 20, 0.72);
+  cursor: pointer;
+}
+
+.vtour-tooltip {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  background: rgba(12, 16, 24, 0.92);
+  border: 1px solid rgba(79, 209, 165, 0.55);
+  color: #eef4ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  transform: translate(-50%, -135%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.vtour-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  border-radius: 11px;
+}
+
+.vtour-stops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+  justify-content: center;
+}
+
 .ui-btn.recording {
   background: rgba(247, 118, 142, 0.24);
   border-color: #f7768e;

@@ -23,6 +23,19 @@ const tabPreview = document.getElementById("tab-preview");
 const tabBlueprint = document.getElementById("tab-blueprint");
 
 const btnTour = document.getElementById("btn-tour");
+const btnVirtualTour = document.getElementById("btn-virtual-tour");
+const btnSidebarVtour = document.getElementById("btn-sidebar-vtour");
+const btnFullscreen = document.getElementById("btn-fullscreen");
+const viewportCard = document.getElementById("viewport-card");
+const vtourMinimap = document.getElementById("vtour-minimap");
+const vtourRadar = document.getElementById("vtour-radar");
+const vtourTooltip = document.getElementById("vtour-tooltip");
+const vtourBar = document.getElementById("vtour-bar");
+const vtourStopsEl = document.getElementById("vtour-stops");
+const vtourPrev = document.getElementById("vtour-prev");
+const vtourNext = document.getElementById("vtour-next");
+const vtourAutoBtn = document.getElementById("vtour-auto");
+const vtourExitBtn = document.getElementById("vtour-exit");
 const tourStyleSelect = document.getElementById("tour-style");
 const btnRecord = document.getElementById("btn-record");
 const btnVrWalk = document.getElementById("btn-vr-walk");
@@ -572,6 +585,15 @@ let tourHasDollhouseFinale = false;
 
 let vrWalkMode = false;
 let stereoMode = false;
+
+let virtualTourMode = false;
+let virtualStopIdx = 0;
+let virtualAutoExplore = false;
+let virtualAutoTimer = 0;
+let vtourHotspotsGroup = null;
+let vtourPuckMeshes = [];
+let hoveredPuckIdx = -1;
+let vtourGlide = null; // { startPos, endPos, startDir, endDir, t }
 
 let mediaRecorder = null;
 let recordedChunks = [];
@@ -1141,6 +1163,431 @@ renderer.xr.addEventListener("sessionend", () => {
   xrRig.position.set(0, 0, 0);
 });
 
+// --- Matterport-Style 3D Virtual Room Tour (Floor Pucks + Minimap + Collision Walk) ---
+function disposeFloorHotspots() {
+  if (vtourHotspotsGroup) {
+    scene.remove(vtourHotspotsGroup);
+    vtourHotspotsGroup.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
+    vtourHotspotsGroup = null;
+  }
+  vtourPuckMeshes = [];
+  hoveredPuckIdx = -1;
+  if (vtourTooltip) vtourTooltip.hidden = true;
+}
+
+function buildFloorHotspots(stops) {
+  disposeFloorHotspots();
+  if (!stops?.length) return;
+
+  vtourHotspotsGroup = new THREE.Group();
+  vtourHotspotsGroup.visible = virtualTourMode;
+
+  stops.forEach((stop, idx) => {
+    const group = new THREE.Group();
+    group.position.set(stop.pos[0], 0.016, stop.pos[2]);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.15, 0.21, 36),
+      new THREE.MeshBasicMaterial({
+        color: idx === virtualStopIdx ? 0x4fd1a5 : 0xe2e8f0,
+        transparent: true,
+        opacity: idx === virtualStopIdx ? 0.95 : 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.12, 32),
+      new THREE.MeshBasicMaterial({
+        color: idx === virtualStopIdx ? 0x4fd1a5 : 0x7aa2f7,
+        transparent: true,
+        opacity: idx === virtualStopIdx ? 0.42 : 0.2,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.001;
+
+    const hitDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.28, 24),
+      new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
+    );
+    hitDisc.rotation.x = -Math.PI / 2;
+    hitDisc.position.y = 0.002;
+    hitDisc.userData = { stopIdx: idx };
+
+    group.add(ring, disc, hitDisc);
+    vtourHotspotsGroup.add(group);
+    vtourPuckMeshes.push({ group, ring, disc, hitDisc, stop, idx });
+  });
+
+  scene.add(vtourHotspotsGroup);
+}
+
+function updatePuckStyles() {
+  for (const item of vtourPuckMeshes) {
+    const isActive = item.idx === virtualStopIdx;
+    const isHover = item.idx === hoveredPuckIdx;
+    item.ring.material.color.setHex(isActive ? 0x4fd1a5 : isHover ? 0x93c5fd : 0xe2e8f0);
+    item.ring.material.opacity = isActive || isHover ? 0.96 : 0.68;
+    item.disc.material.color.setHex(isActive ? 0x4fd1a5 : 0x7aa2f7);
+    item.disc.material.opacity = isActive ? 0.44 : isHover ? 0.36 : 0.18;
+    item.group.scale.setScalar(isHover ? 1.18 : isActive ? 1.08 : 1.0);
+  }
+}
+
+function renderVirtualTourStopsUI() {
+  const stops = activeModel?.viewerConfig?.virtualTourStops || [];
+  if (!vtourStopsEl) return;
+  vtourStopsEl.innerHTML = "";
+  stops.forEach((s, idx) => {
+    const b = document.createElement("button");
+    b.className = `ui-btn${idx === virtualStopIdx ? " active" : ""}`;
+    b.textContent = `${idx + 1}. ${s.label}`;
+    b.addEventListener("click", () => {
+      virtualAutoExplore = false;
+      updateAutoExploreBtn();
+      goToVirtualStop(idx);
+    });
+    vtourStopsEl.appendChild(b);
+  });
+}
+
+function updateAutoExploreBtn() {
+  if (!vtourAutoBtn) return;
+  vtourAutoBtn.textContent = virtualAutoExplore ? "⏸ Pause Walk" : "Auto-Explore";
+  vtourAutoBtn.classList.toggle("active", virtualAutoExplore);
+}
+
+function goToVirtualStop(idx, immediate = false) {
+  const stops = activeModel?.viewerConfig?.virtualTourStops;
+  if (!stops?.length) return;
+  virtualStopIdx = ((idx % stops.length) + stops.length) % stops.length;
+  const stop = stops[virtualStopIdx];
+
+  const endPos = new THREE.Vector3(...stop.pos);
+  const endDir = new THREE.Vector3(...stop.target).sub(endPos).normalize();
+
+  if (immediate) {
+    vtourGlide = null;
+    camera.position.copy(endPos);
+    controls.target.copy(endPos).addScaledVector(endDir, 0.08);
+    controls.update();
+  } else {
+    const startDir = new THREE.Vector3();
+    camera.getWorldDirection(startDir);
+    vtourGlide = {
+      startPos: camera.position.clone(),
+      endPos,
+      startDir,
+      endDir,
+      t: 0,
+    };
+  }
+
+  updatePuckStyles();
+  renderVirtualTourStopsUI();
+}
+
+function clampToWalkBounds(pos) {
+  const wb = activeModel?.viewerConfig?.walkBounds;
+  if (!wb) return;
+  pos.x = THREE.MathUtils.clamp(pos.x, wb.minX, wb.maxX);
+  pos.z = THREE.MathUtils.clamp(pos.z, wb.minZ, wb.maxZ);
+  for (const box of wb.obstacles || []) {
+    if (pos.x > box.minX && pos.x < box.maxX && pos.z > box.minZ && pos.z < box.maxZ) {
+      const dxMin = Math.abs(pos.x - box.minX);
+      const dxMax = Math.abs(box.maxX - pos.x);
+      const dzMin = Math.abs(pos.z - box.minZ);
+      const dzMax = Math.abs(box.maxZ - pos.z);
+      const m = Math.min(dxMin, dxMax, dzMin, dzMax);
+      if (m === dxMin) pos.x = box.minX;
+      else if (m === dxMax) pos.x = box.maxX;
+      else if (m === dzMin) pos.z = box.minZ;
+      else pos.z = box.maxZ;
+    }
+  }
+}
+
+function drawMinimap() {
+  if (!virtualTourMode || !vtourRadar) return;
+  const ctx = vtourRadar.getContext("2d");
+  const w = vtourRadar.width;
+  const h = vtourRadar.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Map room X [0..5.5], Z [-4.3..0] onto minimap canvas
+  const pad = 12;
+  const sx = (w - pad * 2) / 5.5;
+  const sz = (h - pad * 2) / 4.3;
+  const scale = Math.min(sx, sz);
+  const ox = (w - 5.5 * scale) / 2;
+  const oy = (h - 4.3 * scale) / 2;
+  const toMap = (x, z) => [ox + x * scale, oy + (z + 4.3) * scale];
+
+  // Room outline
+  ctx.fillStyle = "rgba(30, 38, 54, 0.85)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+  ctx.lineWidth = 1.5;
+  const [rx, ry] = toMap(0, -4.2);
+  ctx.fillRect(rx, ry, 5.4 * scale, 4.2 * scale);
+  ctx.strokeRect(rx, ry, 5.4 * scale, 4.2 * scale);
+
+  // Wardrobe (West)
+  ctx.fillStyle = "rgba(148, 163, 184, 0.4)";
+  const [wx, wy] = toMap(0, -4.18);
+  ctx.fillRect(wx, wy, 0.6 * scale, 1.88 * scale);
+
+  // Bed (North-East)
+  ctx.fillStyle = "rgba(122, 162, 247, 0.35)";
+  const [bx, by] = toMap(3.04, -4.16);
+  ctx.fillRect(bx, by, 1.78 * scale, 2.14 * scale);
+
+  // Balcony line (East)
+  ctx.strokeStyle = "#4fd1a5";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  const [b1x, b1y] = toMap(5.4, -3.05);
+  const [b2x, b2y] = toMap(5.4, -0.55);
+  ctx.moveTo(b1x, b1y);
+  ctx.lineTo(b2x, b2y);
+  ctx.stroke();
+
+  // Tour Stops
+  const stops = activeModel?.viewerConfig?.virtualTourStops || [];
+  stops.forEach((stop, idx) => {
+    const [px, py] = toMap(stop.pos[0], stop.pos[2]);
+    ctx.beginPath();
+    ctx.arc(px, py, idx === virtualStopIdx ? 4.5 : 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = idx === virtualStopIdx ? "#4fd1a5" : "#94a3b8";
+    ctx.fill();
+  });
+
+  // Live Camera Position & FOV Wedge
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const ang = Math.atan2(dir.z, dir.x);
+  const [cx, cy] = toMap(camera.position.x, camera.position.z);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.fillStyle = "rgba(79, 209, 165, 0.28)";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, 22, -0.45, 0.45);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+}
+
+function enterVirtualTour(startIdx = 0) {
+  const stops = activeModel?.viewerConfig?.virtualTourStops;
+  if (!currentRoot || !stops?.length) return;
+  if (currentMode !== "3d") setViewMode("3d");
+  stopTour();
+  if (vrWalkMode) exitVrWalk();
+
+  virtualTourMode = true;
+  virtualAutoExplore = false;
+  updateAutoExploreBtn();
+
+  showCeiling = true;
+  cutSouth = false;
+  applyArchitectureVisibility();
+
+  camera.fov = 56;
+  camera.updateProjectionMatrix();
+  controls.enableZoom = false;
+  controls.rotateSpeed = -0.48;
+
+  if (vtourHotspotsGroup) vtourHotspotsGroup.visible = true;
+  if (vtourMinimap) vtourMinimap.hidden = false;
+  if (vtourBar) vtourBar.hidden = false;
+  viewerControls.style.display = "none";
+  if (btnVirtualTour) {
+    btnVirtualTour.classList.add("active");
+    btnVirtualTour.textContent = "Exit Virtual Tour";
+  }
+
+  goToVirtualStop(startIdx, true);
+  controlsNote.textContent =
+    "Virtual Tour: Drag to look 360° · Click glowing floor rings or minimap to walk · WASD to move";
+}
+
+function exitVirtualTour() {
+  if (!virtualTourMode) return;
+  virtualTourMode = false;
+  virtualAutoExplore = false;
+  vtourGlide = null;
+
+  camera.fov = 46;
+  camera.updateProjectionMatrix();
+  controls.enableZoom = true;
+  controls.rotateSpeed = 1.0;
+
+  if (vtourHotspotsGroup) vtourHotspotsGroup.visible = false;
+  if (vtourMinimap) vtourMinimap.hidden = true;
+  if (vtourBar) vtourBar.hidden = true;
+  if (vtourTooltip) vtourTooltip.hidden = true;
+  if (currentMode === "3d") viewerControls.style.display = "flex";
+  if (btnVirtualTour) {
+    btnVirtualTour.classList.remove("active");
+    btnVirtualTour.textContent = "✨ Virtual Tour";
+  }
+
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  controls.target.copy(camera.position).addScaledVector(dir, 1.5);
+  controls.update();
+  controlsNote.textContent = "Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to walk";
+}
+
+btnVirtualTour?.addEventListener("click", () => {
+  if (virtualTourMode) exitVirtualTour();
+  else enterVirtualTour(0);
+});
+
+btnSidebarVtour?.addEventListener("click", () => {
+  if (!virtualTourMode) enterVirtualTour(0);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+vtourExitBtn?.addEventListener("click", () => exitVirtualTour());
+
+vtourPrev?.addEventListener("click", () => {
+  virtualAutoExplore = false;
+  updateAutoExploreBtn();
+  goToVirtualStop(virtualStopIdx - 1);
+});
+
+vtourNext?.addEventListener("click", () => {
+  virtualAutoExplore = false;
+  updateAutoExploreBtn();
+  goToVirtualStop(virtualStopIdx + 1);
+});
+
+vtourAutoBtn?.addEventListener("click", () => {
+  virtualAutoExplore = !virtualAutoExplore;
+  virtualAutoTimer = 0;
+  updateAutoExploreBtn();
+  if (virtualAutoExplore) {
+    goToVirtualStop(virtualStopIdx + 1);
+  }
+});
+
+btnFullscreen?.addEventListener("click", () => {
+  if (!document.fullscreenElement) {
+    viewportCard?.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+});
+
+// Raycast floor hotspots for hover tooltip & click-to-walk
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+let downXY = null;
+
+renderer.domElement.addEventListener("pointerdown", (e) => {
+  downXY = { x: e.clientX, y: e.clientY };
+});
+
+renderer.domElement.addEventListener("pointermove", (e) => {
+  if (!virtualTourMode || vtourPuckMeshes.length === 0) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+
+  const hits = raycaster.intersectObjects(
+    vtourPuckMeshes.map((p) => p.hitDisc),
+    false
+  );
+  if (hits.length > 0) {
+    const idx = hits[0].object.userData.stopIdx;
+    hoveredPuckIdx = idx;
+    renderer.domElement.style.cursor = "pointer";
+    const puck = vtourPuckMeshes[idx];
+    const proj = puck.group.position.clone().project(camera);
+    if (vtourTooltip && proj.z < 1) {
+      vtourTooltip.textContent = `Walk to: ${puck.stop.label}`;
+      vtourTooltip.style.left = `${((proj.x + 1) * 0.5) * rect.width}px`;
+      vtourTooltip.style.top = `${((-proj.y + 1) * 0.5) * rect.height}px`;
+      vtourTooltip.hidden = false;
+    }
+  } else {
+    hoveredPuckIdx = -1;
+    renderer.domElement.style.cursor = "";
+    if (vtourTooltip) vtourTooltip.hidden = true;
+  }
+  updatePuckStyles();
+});
+
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!virtualTourMode || !downXY) return;
+  const moved = Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y);
+  downXY = null;
+  if (moved > 6) return; // Ignore drag gestures
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+  const hits = raycaster.intersectObjects(
+    vtourPuckMeshes.map((p) => p.hitDisc),
+    false
+  );
+  if (hits.length > 0) {
+    virtualAutoExplore = false;
+    updateAutoExploreBtn();
+    goToVirtualStop(hits[0].object.userData.stopIdx);
+  }
+});
+
+// Clickable Minimap Dots
+vtourRadar?.addEventListener("click", (e) => {
+  if (!virtualTourMode) return;
+  const rect = vtourRadar.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const w = vtourRadar.width;
+  const h = vtourRadar.height;
+  const pad = 12;
+  const scale = Math.min((w - pad * 2) / 5.5, (h - pad * 2) / 4.3);
+  const ox = (w - 5.5 * scale) / 2;
+  const oy = (h - 4.3 * scale) / 2;
+
+  const stops = activeModel?.viewerConfig?.virtualTourStops || [];
+  let bestIdx = -1;
+  let bestDist = 18;
+  stops.forEach((stop, idx) => {
+    const px = ox + stop.pos[0] * scale;
+    const py = oy + (stop.pos[2] + 4.3) * scale;
+    const d = Math.hypot(mx - px, my - py);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = idx;
+    }
+  });
+  if (bestIdx !== -1) {
+    virtualAutoExplore = false;
+    updateAutoExploreBtn();
+    goToVirtualStop(bestIdx);
+  }
+});
+
 function frameGenericView(kind) {
   if (!currentBounds) return;
   const center = new THREE.Vector3();
@@ -1354,6 +1801,8 @@ async function selectModel(model, updateHash = true) {
   stopTour();
   if (isRecording) stopRecording();
   if (vrWalkMode) exitVrWalk();
+  if (virtualTourMode) exitVirtualTour();
+  disposeFloorHotspots();
 
   activeModel = model;
   if (updateHash) {
@@ -1409,6 +1858,13 @@ async function selectModel(model, updateHash = true) {
       scene.add(currentRoot);
 
       const cfg = model.viewerConfig;
+      const hasVtour = Boolean(cfg?.virtualTourStops?.length);
+      if (btnVirtualTour) btnVirtualTour.hidden = !hasVtour;
+      if (btnSidebarVtour) btnSidebarVtour.hidden = !hasVtour;
+      if (hasVtour) {
+        buildFloorHotspots(cfg.virtualTourStops);
+      }
+
       // Add real-time planar mirror Reflector on the circular vanity mirror
       if (cfg?.supportsMood && currentParts.has("mirror_glass")) {
         const glassMesh = currentParts.get("mirror_glass");
@@ -1621,10 +2077,16 @@ const keys = new Set();
 window.addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "Escape" && vrWalkMode) exitVrWalk();
+  if (e.code === "Escape" && virtualTourMode && !document.fullscreenElement) exitVirtualTour();
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 controls.addEventListener("start", () => {
   animTarget = null;
+  vtourGlide = null;
+  if (virtualAutoExplore) {
+    virtualAutoExplore = false;
+    updateAutoExploreBtn();
+  }
   if (tourPlaying) pauseTour();
 });
 
@@ -1641,6 +2103,26 @@ renderer.setAnimationLoop(() => {
   }
 
   if (!renderer.xr.isPresenting) {
+    if (virtualTourMode) {
+      if (vtourGlide) {
+        vtourGlide.t = Math.min(1, vtourGlide.t + dt * 1.15);
+        const s = vtourGlide.t * vtourGlide.t * (3 - 2 * vtourGlide.t);
+        camera.position.lerpVectors(vtourGlide.startPos, vtourGlide.endPos, s);
+        const curDir = vtourGlide.startDir.clone().lerp(vtourGlide.endDir, s).normalize();
+        controls.target.copy(camera.position).addScaledVector(curDir, 0.08);
+        if (vtourGlide.t >= 1) {
+          vtourGlide = null;
+        }
+      } else if (virtualAutoExplore) {
+        virtualAutoTimer += dt;
+        if (virtualAutoTimer >= 3.2) {
+          virtualAutoTimer = 0;
+          goToVirtualStop(virtualStopIdx + 1);
+        }
+      }
+      drawMinimap();
+    }
+
     if (tourPlaying) {
       tourProgress += dt / tourDuration;
       if (tourProgress >= 1) {
@@ -1652,7 +2134,27 @@ renderer.setAnimationLoop(() => {
           tourProgress = 0;
         }
       }
-      if (tourPlaying) {
+      if (virtualTourMode) {
+      if (vtourGlide) {
+        vtourGlide.t = Math.min(1, vtourGlide.t + dt * 1.15);
+        const s = vtourGlide.t * vtourGlide.t * (3 - 2 * vtourGlide.t);
+        camera.position.lerpVectors(vtourGlide.startPos, vtourGlide.endPos, s);
+        const curDir = vtourGlide.startDir.clone().lerp(vtourGlide.endDir, s).normalize();
+        controls.target.copy(camera.position).addScaledVector(curDir, 0.08);
+        if (vtourGlide.t >= 1) {
+          vtourGlide = null;
+        }
+      } else if (virtualAutoExplore) {
+        virtualAutoTimer += dt;
+        if (virtualAutoTimer >= 3.2) {
+          virtualAutoTimer = 0;
+          goToVirtualStop(virtualStopIdx + 1);
+        }
+      }
+      drawMinimap();
+    }
+
+    if (tourPlaying) {
         applyTourAt(tourProgress);
       }
     } else if (animTarget) {
@@ -1671,7 +2173,7 @@ renderer.setAnimationLoop(() => {
       const maxDim = currentBounds
         ? Math.max(...currentBounds.getSize(new THREE.Vector3()).toArray(), 0.2)
         : 2;
-      const speed = (vrWalkMode ? 1.8 : maxDim * 0.65) * dt;
+      const speed = (vrWalkMode || virtualTourMode ? 1.8 : maxDim * 0.65) * dt;
       camera.getWorldDirection(forward);
       forward.y = 0;
       forward.normalize();
@@ -1683,8 +2185,14 @@ renderer.setAnimationLoop(() => {
       if (keys.has("KeyA") || keys.has("ArrowLeft")) delta.addScaledVector(right, -speed);
       if (delta.lengthSq() > 0) {
         animTarget = null;
-        camera.position.add(delta);
-        controls.target.add(delta);
+        vtourGlide = null;
+        const nextPos = camera.position.clone().add(delta);
+        if (virtualTourMode) {
+          clampToWalkBounds(nextPos);
+        }
+        const applied = nextPos.clone().sub(camera.position);
+        camera.position.add(applied);
+        controls.target.add(applied);
       }
     }
 
@@ -1858,6 +2366,13 @@ async function init() {
       runAutoShoot(autoshoot).catch((err) => {
         document.title = `AUTOSHOOT_ERR:${err?.message || err}`;
       });
+    } else if (params.get("vtour") === "1") {
+      const waitVtour = setInterval(() => {
+        if (currentRoot) {
+          clearInterval(waitVtour);
+          enterVirtualTour(Number(params.get("stop") || 0));
+        }
+      }, 80);
     }
   } else {
     loadingEl.textContent = "No models found. Add a model to src/models/ or custom-models/ and rebuild.";

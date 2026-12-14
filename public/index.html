@@ -46,6 +46,7 @@
               </div>
 
               <div class="overlay-actions" id="experience-bar">
+                <button class="ui-btn tour-cta-btn" id="btn-virtual-tour">✨ Virtual Tour</button>
                 <select class="ui-select" id="tour-style" aria-label="Camera animation style">
                   <option value="auto">Auto Tour</option>
                   <option value="walk-in-door">Walk In Door (FPV)</option>
@@ -59,8 +60,24 @@
                 <button class="ui-btn" id="btn-record">⏺ Record Video</button>
                 <button class="ui-btn" id="btn-vr-walk">🥽 VR 360° Walk</button>
                 <button class="ui-btn" id="btn-stereo">Stereo Split</button>
+                <button class="ui-btn" id="btn-fullscreen" title="Toggle Fullscreen">⛶</button>
                 <div id="webxr-slot"></div>
               </div>
+            </div>
+
+            <div class="vtour-minimap" id="vtour-minimap" hidden>
+              <div class="vtour-minimap-title">Floor Plan Radar</div>
+              <canvas id="vtour-radar" width="176" height="140"></canvas>
+            </div>
+
+            <div class="vtour-tooltip" id="vtour-tooltip" hidden></div>
+
+            <div class="vtour-bar" id="vtour-bar" hidden>
+              <button class="ui-btn" id="vtour-prev">◀ Prev</button>
+              <div class="vtour-stops" id="vtour-stops"></div>
+              <button class="ui-btn" id="vtour-next">Next ▶</button>
+              <button class="ui-btn accent-btn" id="vtour-auto">Auto-Explore</button>
+              <button class="ui-btn" id="vtour-exit">Exit Tour</button>
             </div>
 
             <div class="stage-overlay-bottom" id="viewer-controls">
@@ -88,7 +105,8 @@
             <div class="stats-grid" id="stats-grid"></div>
 
             <div class="inspector-actions">
-              <a class="cta-btn primary" id="btn-download-glb" href="#" download>Download .GLB</a>
+              <button class="cta-btn primary" type="button" id="btn-sidebar-vtour">✨ Start 3D Virtual Room Tour</button>
+              <a class="cta-btn" id="btn-download-glb" href="#" download>Download .GLB</a>
               <a class="cta-btn" id="btn-download-svg" href="#" download hidden>Download Blueprint .SVG</a>
               <div class="controls-note" id="controls-note">
                 Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to walk

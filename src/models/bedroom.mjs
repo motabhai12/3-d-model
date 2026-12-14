@@ -33,6 +33,25 @@ export const meta = {
       pos: [3.1, 1.55, -1.65],
       target: [3.1, 1.35, -3.85],
     },
+    walkBounds: {
+      minX: 0.72,
+      maxX: 5.18,
+      minZ: -4.05,
+      maxZ: -0.48,
+      obstacles: [
+        { minX: 2.95, maxX: 4.92, minZ: -4.18, maxZ: -1.92 }, // Bed
+        { minX: 4.78, maxX: 5.38, minZ: -4.18, maxZ: -3.28 }, // Vanity + Ottoman
+        { minX: 0.60, maxX: 1.48, minZ: -4.18, maxZ: -3.25 }, // Navy Chair
+      ],
+    },
+    virtualTourStops: [
+      { id: "entry", label: "Entry Doorway", pos: [2.10, 1.50, -3.65], target: [3.15, 1.22, -2.20] },
+      { id: "bedside", label: "Bed & Fluted Wall", pos: [2.25, 1.48, -2.95], target: [3.95, 1.20, -3.55] },
+      { id: "vanity", label: "Vanity & Mirror", pos: [3.75, 1.48, -1.80], target: [5.15, 1.28, -3.75] },
+      { id: "balcony", label: "Balcony & Curtains", pos: [2.75, 1.48, -1.95], target: [5.40, 1.22, -1.95] },
+      { id: "tv", label: "TV & Console", pos: [3.45, 1.46, -1.55], target: [4.05, 1.02, -0.15] },
+      { id: "wardrobe", label: "Wardrobe & Lounge", pos: [2.45, 1.48, -2.35], target: [0.55, 1.32, -2.95] },
+    ],
     walkInDoorDurationSec: 12,
     walkInDoorWaypoints: [
       { pos: [1.94, 1.50, -4.55], target: [2.15, 1.24, -1.65] },
