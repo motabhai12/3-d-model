@@ -32,8 +32,8 @@ export const meta = {
       {
         id: "bed",
         label: "Bed & Lounge (Photo 1)",
-        pos: [4.85, 1.48, -0.45],
-        target: [2.75, 1.12, -3.75],
+        pos: [4.68, 1.46, -0.42],
+        target: [3.2, 1.12, -3.72],
         ceiling: true,
         southCut: false,
       },

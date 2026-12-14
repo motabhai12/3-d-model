@@ -4,6 +4,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { StereoEffect } from "three/addons/effects/StereoEffect.js";
 import { VRButton } from "three/addons/webxr/VRButton.js";
 
@@ -42,11 +47,15 @@ const galleryGridEl = document.getElementById("gallery-grid");
 
 RectAreaLightUniformsLib.init();
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: "high-performance",
+  preserveDrawingBuffer: false,
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.96;
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.xr.enabled = true;
@@ -62,9 +71,8 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const fallbackEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 let interiorHdriEnv = null;
 scene.environment = fallbackEnv;
-scene.environmentIntensity = 0.42;
+scene.environmentIntensity = 0.45;
 
-// Load real CC0 Poly Haven Interior HDRI for natural room reflections
 new HDRLoader().load(
   "/hdri/en_suite_1k.hdr",
   (hdrTex) => {
@@ -75,9 +83,7 @@ new HDRLoader().load(
     }
   },
   undefined,
-  () => {
-    // Keep fallbackEnv if HDR fails
-  }
+  () => {}
 );
 
 const camera = new THREE.PerspectiveCamera(46, 1, 0.01, 120);
@@ -89,53 +95,104 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
 
+// EffectComposer with 4x MSAA + Ground-Truth Ambient Occlusion (GTAO) + ACES OutputPass
+const msaaTarget = new THREE.WebGLRenderTarget(640, 480, {
+  samples: 4,
+  type: THREE.HalfFloatType,
+});
+const composer = new EffectComposer(renderer, msaaTarget);
+const renderPass = new RenderPass(scene, camera);
+const gtaoPass = new GTAOPass(scene, camera, 640, 480);
+gtaoPass.output = GTAOPass.OUTPUT.Default;
+gtaoPass.blendIntensity = 0.62;
+gtaoPass.updateGtaoMaterial({
+  radius: 0.34,
+  distanceExponent: 1.75,
+  thickness: 1.1,
+  scale: 1.0,
+  samples: 16,
+  distanceFallOff: 1.0,
+});
+gtaoPass.updatePdMaterial({
+  lumaPhi: 10,
+  depthPhi: 2,
+  normalPhi: 3,
+  radius: 4,
+  rings: 2,
+});
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+composer.addPass(gtaoPass);
+composer.addPass(outputPass);
+
 if ("xr" in navigator) {
-  const vrBtn = VRButton.createButton(renderer);
-  webxrSlot.appendChild(vrBtn);
+  navigator.xr
+    .isSessionSupported("immersive-vr")
+    .then((supported) => {
+      if (supported) {
+        webxrSlot.appendChild(VRButton.createButton(renderer));
+      }
+    })
+    .catch(() => {});
 }
 
 const gridHelper = new THREE.GridHelper(10, 20, 0x3b4863, 0x1e2636);
 gridHelper.visible = false;
 scene.add(gridHelper);
 
-// Balanced Architectural Lighting
-const hemiLight = new THREE.HemisphereLight(0xf5f7fc, 0x453d34, 0.42);
+// Physically-Calibrated Architectural Daylight + Soft GI Fill
+const hemiLight = new THREE.HemisphereLight(0xf9fbff, 0x8f877d, 1.05);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.15);
-keyLight.position.set(8.6, 5.0, 2.2);
+// Natural Daylight Sun entering from East balcony window
+const keyLight = new THREE.DirectionalLight(0xfffaf2, 1.75);
+keyLight.position.set(8.8, 3.8, 1.2);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
-keyLight.shadow.bias = -0.00035;
-keyLight.shadow.normalBias = 0.012;
+keyLight.shadow.bias = -0.0003;
+keyLight.shadow.normalBias = 0.014;
+keyLight.shadow.radius = 5;
 scene.add(keyLight);
 scene.add(keyLight.target);
 
-const fillLight = new THREE.DirectionalLight(0xdce8ff, 0.22);
-fillLight.position.set(-5, 4, -4);
+// Cool sky fill bounce from opposite side
+const fillLight = new THREE.DirectionalLight(0xe4eeff, 0.42);
+fillLight.position.set(-5, 3.5, -3);
 scene.add(fillLight);
 
-const balconyAreaLight = new THREE.RectAreaLight(0xf6f9ff, 0, 2.4, 2.2);
+// Soft bounce light from the oak floor upward onto walls & ceiling
+const floorBounceLight = new THREE.DirectionalLight(0xd9d3c9, 0.3);
+floorBounceLight.position.set(2.8, -2.0, -2.2);
+floorBounceLight.target.position.set(2.8, 2.8, -2.2);
+scene.add(floorBounceLight);
+scene.add(floorBounceLight.target);
+
+// Window Daylight RectAreaLight pouring through the balcony sliding glass door
+const balconyAreaLight = new THREE.RectAreaLight(0xf8fbff, 0, 2.4, 2.25);
 balconyAreaLight.position.set(5.36, 1.2, -1.8);
-balconyAreaLight.lookAt(2.5, 1.0, -2.2);
+balconyAreaLight.lookAt(2.2, 1.0, -2.2);
 scene.add(balconyAreaLight);
 
-const headboardAreaLight = new THREE.RectAreaLight(0xffc680, 0, 2.55, 1.45);
+// Subtle warm LED indirect bounce behind/around the fluted headboard panel
+const headboardAreaLight = new THREE.RectAreaLight(0xffe0b2, 0, 2.58, 1.48);
 headboardAreaLight.position.set(4.01, 1.74, -4.16);
-headboardAreaLight.lookAt(4.01, 1.5, -2.5);
+headboardAreaLight.lookAt(4.01, 1.4, -2.5);
 scene.add(headboardAreaLight);
 
+// Warm LED wall-graze lights + brass sconce + soft ceiling room fill
 const warmLights = [
-  new THREE.PointLight(0xffcb8c, 0, 5.0, 2.0),
-  new THREE.PointLight(0xffc77e, 0, 3.8, 2.0),
-  new THREE.PointLight(0xfff4e2, 0, 8.0, 1.8),
+  new THREE.PointLight(0xffdfb0, 0, 2.6, 2.0), // Top fluted LED graze
+  new THREE.PointLight(0xffdfb0, 0, 2.2, 2.0), // Bottom fluted LED graze
+  new THREE.PointLight(0xffd292, 0, 3.2, 2.0), // Brass wall sconce
+  new THREE.PointLight(0xf8f9fc, 0, 9.5, 1.4), // Soft overhead room daylight bounce
 ];
-warmLights[0].position.set(4.0, 1.9, -3.95);
-warmLights[1].position.set(2.63, 2.02, -4.02);
-warmLights[2].position.set(2.8, 2.52, -2.3);
+warmLights[0].position.set(4.01, 2.53, -4.11);
+warmLights[1].position.set(4.01, 0.94, -4.11);
+warmLights[2].position.set(2.63, 2.02, -4.02);
+warmLights[3].position.set(2.8, 2.52, -2.3);
 warmLights.forEach((l) => scene.add(l));
 
-// Exterior Sunlit Skyline & Foliage Backdrop (visible outside East balcony)
+// Exterior Sunlit Skyline & Foliage Backdrop (visible through balcony glass)
 const exteriorGroup = new THREE.Group();
 exteriorGroup.visible = false;
 {
@@ -145,9 +202,9 @@ exteriorGroup.visible = false;
   skyCanvas.height = 256;
   const sctx = skyCanvas.getContext("2d");
   const grad = sctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, "#a9c7e2");
-  grad.addColorStop(0.42, "#dfeaf5");
-  grad.addColorStop(0.54, "#f4f2ec");
+  grad.addColorStop(0.0, "#a8c7e4");
+  grad.addColorStop(0.42, "#dfebf6");
+  grad.addColorStop(0.55, "#f4f2ec");
   grad.addColorStop(1.0, "#c8c5be");
   sctx.fillStyle = grad;
   sctx.fillRect(0, 0, 16, 256);
@@ -157,19 +214,37 @@ exteriorGroup.visible = false;
     new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide }))
   );
 
-  // Bright distant apartment facades & soft greenery visible from balcony
+  // Soft atmospheric distant high-rise towers + airy haze matching sunlit balcony photo
+  const towerCanvas = document.createElement("canvas");
+  towerCanvas.width = 128;
+  towerCanvas.height = 256;
+  const tctx = towerCanvas.getContext("2d");
+  tctx.fillStyle = "#f2f1ed";
+  tctx.fillRect(0, 0, 128, 256);
+  for (let y = 12; y < 250; y += 22) {
+    for (let x = 10; x < 118; x += 26) {
+      tctx.fillStyle = "#e1e6ec";
+      tctx.fillRect(x, y, 16, 12);
+    }
+  }
+  const towerTex = new THREE.CanvasTexture(towerCanvas);
+  towerTex.colorSpace = THREE.SRGBColorSpace;
+  towerTex.wrapS = THREE.RepeatWrapping;
+  towerTex.wrapT = THREE.RepeatWrapping;
+  towerTex.repeat.set(2, 4);
+
   const towerMat = new THREE.MeshStandardMaterial({
-    color: 0xe6e4de,
+    map: towerTex,
     roughness: 0.9,
     emissive: 0xffffff,
-    emissiveIntensity: 0.14,
+    emissiveIntensity: 0.45,
   });
   const towers = [
-    [16, 6, -11, 5, 22, 5],
-    [19, 7, -4.5, 6, 28, 6],
-    [17, 5, 2.5, 5, 20, 6],
-    [22, 8, -1, 7, 32, 7],
-    [20, 6, 8.5, 5, 24, 5],
+    [20, 6, -11, 5, 24, 5],
+    [24, 7, -4.5, 6, 30, 6],
+    [21, 5, 2.5, 5, 22, 6],
+    [27, 8, -1, 7, 34, 7],
+    [23, 6, 8.5, 5, 24, 5],
   ];
   for (const [x, y, z, w, h, d] of towers) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMat);
@@ -177,16 +252,37 @@ exteriorGroup.visible = false;
     exteriorGroup.add(m);
   }
 
-  const treeMat = new THREE.MeshStandardMaterial({ color: 0x627c4d, roughness: 0.92 });
-  for (let i = 0; i < 6; i++) {
-    const bush = new THREE.Mesh(new THREE.SphereGeometry(1.1 + (i % 2) * 0.4, 12, 10), treeMat);
-    bush.position.set(10.5 + (i % 2) * 1.4, -0.5, -5 + i * 1.9);
-    exteriorGroup.add(bush);
+  // Soft sunlit distant tree-line strip below balcony rail (not spheres)
+  const canopyCanvas = document.createElement("canvas");
+  canopyCanvas.width = 256;
+  canopyCanvas.height = 128;
+  const cctx = canopyCanvas.getContext("2d");
+  cctx.clearRect(0, 0, 256, 128);
+  for (let i = 0; i < 48; i++) {
+    const cx = (i * 29) % 256;
+    const cy = 62 + ((i * 17) % 36);
+    const rad = 24 + (i % 4) * 8;
+    const g = cctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    g.addColorStop(0, "rgba(138, 162, 120, 0.78)");
+    g.addColorStop(1, "rgba(180, 198, 165, 0)");
+    cctx.fillStyle = g;
+    cctx.beginPath();
+    cctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    cctx.fill();
   }
+  const canopyTex = new THREE.CanvasTexture(canopyCanvas);
+  canopyTex.colorSpace = THREE.SRGBColorSpace;
+  const canopyPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 5.5),
+    new THREE.MeshBasicMaterial({ map: canopyTex, transparent: true, depthWrite: false })
+  );
+  canopyPlane.position.set(13.5, 0.2, -1.8);
+  canopyPlane.rotation.y = -Math.PI / 2;
+  exteriorGroup.add(canopyPlane);
 }
 scene.add(exteriorGroup);
 
-// --- Poly Haven 1K PBR Texture Library ---
+// --- Poly Haven 1K PBR Texture Library + Artwork Canvas ---
 const texLoader = new THREE.TextureLoader();
 const pbrSetCache = new Map();
 
@@ -213,114 +309,44 @@ function loadPolyHavenSet(id, repeatX, repeatY) {
   return set;
 }
 
-// --- Architectural Contact AO & Warm Wall-Wash Decals ---
-let roomAtmosphereGroup = null;
-
-function makeSoftRectGlowTexture(r, g, b, innerAlpha, exponent = 1.8) {
+function getMinimalistArtTexture() {
+  if (pbrSetCache.has("art_canvas")) return pbrSetCache.get("art_canvas");
   const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
+  c.width = 512;
+  c.height = 640;
   const ctx = c.getContext("2d");
-  const img = ctx.createImageData(256, 256);
-  for (let y = 0; y < 256; y++) {
-    const ny = Math.abs((y / 255) * 2 - 1);
-    for (let x = 0; x < 256; x++) {
-      const nx = Math.abs((x / 255) * 2 - 1);
-      const edge = Math.max(nx, ny);
-      const falloff = Math.pow(Math.max(0, 1 - edge), exponent);
-      const idx = (y * 256 + x) * 4;
-      img.data[idx] = r;
-      img.data[idx + 1] = g;
-      img.data[idx + 2] = b;
-      img.data[idx + 3] = Math.round(255 * innerAlpha * falloff);
-    }
-  }
-  ctx.putImageData(img, 0, 0);
+
+  // Warm linen matboard + modern geometric gallery print
+  ctx.fillStyle = "#ebe7df";
+  ctx.fillRect(0, 0, 512, 640);
+
+  ctx.fillStyle = "#dfd8cc";
+  ctx.fillRect(58, 66, 396, 508);
+
+  // Soft abstract arches & stone forms matching the bedroom palette
+  ctx.fillStyle = "#2b323f";
+  ctx.beginPath();
+  ctx.arc(215, 360, 125, Math.PI, 0);
+  ctx.lineTo(340, 515);
+  ctx.lineTo(90, 515);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#9c7a5c";
+  ctx.beginPath();
+  ctx.arc(325, 250, 72, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#1c2028";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(260, 320, 145, -0.4, 2.2);
+  ctx.stroke();
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  pbrSetCache.set("art_canvas", tex);
   return tex;
-}
-
-function makeRadialGlowTexture(r, g, b, innerAlpha, exponent = 2.0) {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext("2d");
-  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 126);
-  grad.addColorStop(0, `rgba(${r},${g},${b},${innerAlpha})`);
-  grad.addColorStop(0.45, `rgba(${r},${g},${b},${innerAlpha * Math.pow(0.55, exponent)})`);
-  grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildRoomAtmosphere() {
-  const group = new THREE.Group();
-
-  // 1. Warm backlit LED wall-wash halo behind the North fluted panel (glTF Z = -4.198)
-  const warmWashTex = makeSoftRectGlowTexture(255, 206, 138, 0.72, 1.7);
-  const warmWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.05, 1.92),
-    new THREE.MeshBasicMaterial({
-      map: warmWashTex,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  warmWash.position.set(4.01, 1.74, -4.196);
-  group.add(warmWash);
-
-  // 2. Warm brass wall-sconce glow pool on wall next to entry door
-  const sconceGlowTex = makeRadialGlowTexture(255, 214, 152, 0.78, 1.6);
-  const sconceWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.95, 1.15),
-    new THREE.MeshBasicMaterial({
-      map: sconceGlowTex,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  sconceWash.position.set(2.63, 2.04, -4.194);
-  group.add(sconceWash);
-
-  // 3. Soft floor contact shadows (under bed, chair, nightstand, ottoman, wardrobe)
-  const floorShadowTex = makeSoftRectGlowTexture(12, 10, 8, 0.56, 1.4);
-  const addFloorShadow = (x, z, w, d) => {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, d),
-      new THREE.MeshBasicMaterial({ map: floorShadowTex, transparent: true, depthWrite: false })
-    );
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.002, z);
-    group.add(m);
-  };
-  addFloorShadow(3.94, -3.09, 2.05, 2.38); // Bed
-  addFloorShadow(2.78, -3.96, 0.62, 0.58); // Nightstand
-  addFloorShadow(5.12, -3.6, 0.6, 0.6); // Ottoman
-  addFloorShadow(1.05, -3.69, 0.98, 0.96); // Navy chair
-  addFloorShadow(0.32, -3.24, 0.76, 2.02); // Wardrobe
-
-  // 4. Soft wall contact shadows behind floating vanity, TV console, TV, and headboard
-  const wallShadowTex = makeSoftRectGlowTexture(15, 15, 18, 0.36, 1.5);
-  const addWallShadow = (x, y, z, w, h, rotY = 0) => {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: wallShadowTex, transparent: true, depthWrite: false })
-    );
-    m.rotation.y = rotY;
-    m.position.set(x, y, z);
-    group.add(m);
-  };
-  addWallShadow(4.03, 0.45, -0.004, 2.05, 0.44, Math.PI); // Floating TV console
-  addWallShadow(4.15, 1.05, -0.004, 1.24, 0.76, Math.PI); // TV shadow
-  addWallShadow(5.394, 0.7, -3.84, 0.82, 0.44, -Math.PI / 2); // Floating vanity on East wall
-
-  return group;
 }
 
 function ensureBoxProjectedUVs(mesh) {
@@ -357,13 +383,25 @@ function ensureBoxProjectedUVs(mesh) {
   geom.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
 }
 
-function applyPbrSet(mat, set, tintHex, normalScale = 0.6, roughness = 0.85) {
+function applyPbrSet(mat, set, tintHex, normalScale = 0.6, roughness = 0.85, envInt = 0.35) {
   mat.map = set.map;
   mat.normalMap = set.normalMap;
   mat.normalScale = new THREE.Vector2(normalScale, normalScale);
   mat.roughnessMap = set.roughnessMap;
   mat.roughness = roughness;
+  mat.envMapIntensity = envInt;
   mat.color.setHex(tintHex);
+  mat.needsUpdate = true;
+}
+
+function applyPbrMapsOnly(mat, set, colorHex, normalScale = 0.4, roughness = 0.85, envInt = 0.3) {
+  mat.map = null;
+  mat.normalMap = set.normalMap;
+  mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+  mat.roughnessMap = set.roughnessMap;
+  mat.roughness = roughness;
+  mat.envMapIntensity = envInt;
+  mat.color.setHex(colorHex);
   mat.needsUpdate = true;
 }
 
@@ -377,65 +415,97 @@ function enhancePbrMaterials(root) {
     const name = (mat.name || "").toLowerCase();
 
     if (name === "oak_floor" || name === "skirting_wood") {
-      applyPbrSet(mat, loadPolyHavenSet("wood_planks_grey", 0.45, 0.45), 0xb8b0a6, 0.75, 0.68);
+      applyPbrSet(mat, loadPolyHavenSet("wood_planks_grey", 0.45, 0.45), 0xd8d2ca, 0.65, 0.58, 0.65);
     } else if (name === "balcony_tile" || name === "balcony_stucco") {
-      applyPbrSet(mat, loadPolyHavenSet("brushed_concrete", 0.55, 0.55), 0xdad5cd, 0.45, 0.86);
+      applyPbrMapsOnly(mat, loadPolyHavenSet("brushed_concrete", 0.55, 0.55), 0xdad5cd, 0.35, 0.86, 0.25);
     } else if (name === "walnut_wood") {
-      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0x805b40, 0.65, 0.58);
+      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0x8c6344, 0.55, 0.52, 0.48);
     } else if (name === "teak_wood") {
-      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0xba8455, 0.65, 0.6);
+      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0xc48b58, 0.55, 0.56, 0.45);
     } else if (name === "stone_flute") {
-      applyPbrSet(mat, loadPolyHavenSet("brushed_concrete", 0.75, 0.75), 0xd0cec8, 0.85, 0.85);
+      applyPbrMapsOnly(mat, loadPolyHavenSet("brushed_concrete", 0.85, 0.85), 0xd4d3ce, 0.48, 0.82, 0.28);
     } else if (name === "plaster_wall" || name === "ceiling_white" || name === "soffit_white") {
-      applyPbrSet(mat, loadPolyHavenSet("painted_plaster_wall", 0.5, 0.5), 0xe8e5dd, 0.35, 0.92);
+      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.55, 0.55), 0xf0ede6, 0.14, 0.92, 0.18);
+    } else if (name === "wardrobe_grey" || name === "matte_grey") {
+      const col = name === "wardrobe_grey" ? 0x8f9291 : 0x8f969e;
+      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.9, 0.9), col, 0.06, 0.42, 0.55);
+    } else if (name === "ns_white" || name === "bed_white" || name === "wardrobe_white" || name === "ac_white") {
+      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.9, 0.9), 0xf0f1f3, 0.05, 0.4, 0.45);
     } else if (name === "duvet_slate" || name === "pillow_dark") {
-      applyPbrSet(mat, loadPolyHavenSet("ribbed_corduroy", 2.2, 2.2), 0x384558, 0.9, 0.94);
-    } else if (name === "throw_grey") {
-      applyPbrSet(mat, loadPolyHavenSet("waffle_pique_cotton", 2.8, 2.8), 0x8d96a4, 0.95, 0.95);
-    } else if (name === "sheet_light") {
-      applyPbrSet(mat, loadPolyHavenSet("waffle_pique_cotton", 3.2, 3.2), 0xe2e4e8, 0.28, 0.88);
-    } else if (name === "navy_velvet") {
-      const velvet = loadPolyHavenSet("velour_velvet", 1.6, 1.6);
-      const phys = new THREE.MeshPhysicalMaterial({
-        map: velvet.map,
-        normalMap: velvet.normalMap,
-        normalScale: new THREE.Vector2(0.75, 0.75),
-        roughnessMap: velvet.roughnessMap,
-        color: 0x162968,
-        roughness: 0.9,
+      applyPbrMapsOnly(mat, loadPolyHavenSet("ribbed_corduroy", 2.4, 2.4), 0x2f3846, 0.85, 0.92, 0.16);
+    } else if (name === "throw_grey" || name === "rug_woven") {
+      const tint = name === "rug_woven" ? 0xcac5bc : 0x7c8593;
+      applyPbrMapsOnly(mat, loadPolyHavenSet("waffle_pique_cotton", 3.0, 3.0), tint, 0.9, 0.94, 0.14);
+    } else if (name === "sheet_light" || name === "curtain_linen") {
+      const tint = name === "curtain_linen" ? 0x9aa1aa : 0xe9ebef;
+      applyPbrMapsOnly(mat, loadPolyHavenSet("waffle_pique_cotton", 3.2, 3.2), tint, 0.25, 0.88, 0.18);
+    } else if (name === "curtain_sheer") {
+      obj.material = new THREE.MeshPhysicalMaterial({
+        color: 0xf6f5f2,
+        roughness: 0.85,
         metalness: 0.0,
-        sheen: 0.38,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(0x3a5db5),
+        transmission: 0.45,
+        transparent: true,
+        opacity: 0.68,
+        side: THREE.DoubleSide,
+      });
+    } else if (name === "navy_velvet") {
+      const velvet = loadPolyHavenSet("velour_velvet", 1.8, 1.8);
+      const phys = new THREE.MeshPhysicalMaterial({
+        normalMap: velvet.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        color: 0x0c1b4a,
+        roughness: 0.94,
+        metalness: 0.0,
+        sheen: 0.32,
+        sheenRoughness: 0.78,
+        sheenColor: new THREE.Color(0x28499e),
+        envMapIntensity: 0.25,
       });
       phys.name = mat.name;
       obj.material = phys;
     } else if (name === "charcoal_fabric" || name === "ottoman_fabric") {
-      const velvet = loadPolyHavenSet("velour_velvet", 1.4, 1.4);
-      const tint = name === "charcoal_fabric" ? 0x454a54 : 0x5c6473;
-      const phys = new THREE.MeshPhysicalMaterial({
-        map: velvet.map,
+      const velvet = loadPolyHavenSet("velour_velvet", 1.5, 1.5);
+      const tint = name === "charcoal_fabric" ? 0x383d45 : 0x555e6d;
+      const matStd = new THREE.MeshStandardMaterial({
         normalMap: velvet.normalMap,
-        normalScale: new THREE.Vector2(0.7, 0.7),
-        roughnessMap: velvet.roughnessMap,
+        normalScale: new THREE.Vector2(0.32, 0.32),
         color: tint,
-        roughness: 0.9,
+        roughness: 0.96,
         metalness: 0.0,
-        sheen: 0.22,
-        sheenRoughness: 0.75,
-        sheenColor: new THREE.Color(0x8890a0),
+        envMapIntensity: 0.14,
       });
-      phys.name = mat.name;
-      obj.material = phys;
+      matStd.name = mat.name;
+      obj.material = matStd;
+    } else if (name === "art_canvas") {
+      // Planar fit UV on art matboard
+      const geom = obj.geometry;
+      if (geom?.attributes?.position) {
+        const p = geom.attributes.position;
+        const uv = new Float32Array(p.count * 2);
+        for (let i = 0; i < p.count; i++) {
+          uv[i * 2] = (p.getX(i) - 0.74) / 0.62;
+          uv[i * 2 + 1] = (p.getY(i) - 1.28) / 0.8;
+        }
+        geom.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      }
+      mat.map = getMinimalistArtTexture();
+      mat.color.setHex(0xffffff);
+      mat.roughness = 0.88;
+      mat.needsUpdate = true;
+    } else if (name === "plant_leaf") {
+      mat.roughness = 0.42;
+      mat.envMapIntensity = 0.5;
+      mat.needsUpdate = true;
     } else if (name === "brushed_steel") {
-      applyPbrSet(mat, loadPolyHavenSet("brushed_concrete", 12, 12), 0xa8bbd4, 0.25, 0.3);
+      applyPbrSet(mat, loadPolyHavenSet("brushed_concrete", 12, 12), 0xa8bbd4, 0.25, 0.3, 1.0);
       mat.metalness = 0.85;
       mat.needsUpdate = true;
     } else if (name === "warm_led") {
-      mat.emissiveIntensity = 1.2;
+      mat.emissiveIntensity = 1.15;
       mat.needsUpdate = true;
     } else if (name === "sconce_glow" || name === "downlight_glow" || name === "mirror_halo") {
-      mat.emissiveIntensity = 1.35;
+      mat.emissiveIntensity = 1.3;
       mat.needsUpdate = true;
     } else if (name === "mirror_surface") {
       obj.material = new THREE.MeshPhysicalMaterial({
@@ -443,7 +513,7 @@ function enhancePbrMaterials(root) {
         metalness: 0.98,
         roughness: 0.025,
         clearcoat: 1.0,
-        envMapIntensity: 1.6,
+        envMapIntensity: 1.4,
       });
     } else if (name === "tv_gloss") {
       obj.material = new THREE.MeshPhysicalMaterial({
@@ -478,6 +548,7 @@ let activeModel = null;
 let currentRoot = null;
 let currentParts = new Map();
 let fanPivotGroup = null;
+let mirrorReflector = null;
 let currentMode = "3d";
 let animTarget = null;
 let autoRotate = false;
@@ -511,6 +582,8 @@ function resizeRenderer() {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   renderer.setViewport(0, 0, w, h);
+  composer.setSize(w, h);
+  gtaoPass.setSize(w, h);
   stereoEffect.setSize(w, h);
 }
 new ResizeObserver(resizeRenderer).observe(container);
@@ -568,37 +641,44 @@ function applyMood(supportsMood) {
     keyLight.intensity = 1.8;
     hemiLight.intensity = 0.55;
     fillLight.intensity = 0.55;
+    floorBounceLight.intensity = 0;
     scene.environmentIntensity = 0.65;
     balconyAreaLight.intensity = 0;
     headboardAreaLight.intensity = 0;
     warmLights.forEach((l) => (l.intensity = 0));
+    gtaoPass.blendIntensity = 0.45;
     return;
   }
 
+  gtaoPass.blendIntensity = 0.62;
   if (nightMood) {
     scene.background = new THREE.Color(0x080b12);
     renderer.toneMappingExposure = 0.96;
-    keyLight.intensity = 0.15;
+    keyLight.intensity = 0.14;
     hemiLight.intensity = 0.16;
     fillLight.intensity = 0.12;
+    floorBounceLight.intensity = 0.1;
     scene.environmentIntensity = 0.22;
     balconyAreaLight.intensity = 0.15;
-    headboardAreaLight.intensity = 0.85;
-    warmLights[0].intensity = 1.4;
-    warmLights[1].intensity = 1.6;
-    warmLights[2].intensity = 1.1;
+    headboardAreaLight.intensity = 0.95;
+    warmLights[0].intensity = 1.1;
+    warmLights[1].intensity = 0.95;
+    warmLights[2].intensity = 1.5;
+    warmLights[3].intensity = 1.1;
   } else {
     scene.background = new THREE.Color(0xdbe6f2);
-    renderer.toneMappingExposure = 0.96;
-    keyLight.intensity = 1.15;
-    hemiLight.intensity = 0.42;
-    fillLight.intensity = 0.22;
-    scene.environmentIntensity = 0.44;
-    balconyAreaLight.intensity = 0.95;
-    headboardAreaLight.intensity = 0.48;
-    warmLights[0].intensity = 0.45;
-    warmLights[1].intensity = 0.65;
-    warmLights[2].intensity = 0.52;
+    renderer.toneMappingExposure = 1.05;
+    keyLight.intensity = 1.85;
+    hemiLight.intensity = 1.05;
+    fillLight.intensity = 0.42;
+    floorBounceLight.intensity = 0.3;
+    scene.environmentIntensity = 0.62;
+    balconyAreaLight.intensity = 2.6;
+    headboardAreaLight.intensity = 0.35;
+    warmLights[0].intensity = 0.42;
+    warmLights[1].intensity = 0.35;
+    warmLights[2].intensity = 0.55;
+    warmLights[3].intensity = 0.9;
   }
 }
 
@@ -1057,9 +1137,12 @@ function renderViewerControls(model) {
 
   const cfg = model.viewerConfig;
   if (cfg?.presets?.length) {
-    cfg.presets.forEach((preset, idx) => {
+    const viewParam = new URLSearchParams(location.search).get("view");
+    const activeId =
+      cfg.presets.find((p) => p.id === viewParam)?.id || cfg.presets[0].id;
+    cfg.presets.forEach((preset) => {
       const btn = document.createElement("button");
-      btn.className = `ui-btn${idx === 0 ? " active" : ""}`;
+      btn.className = `ui-btn${preset.id === activeId ? " active" : ""}`;
       btn.textContent = preset.label;
       btn.addEventListener("click", () => {
         stopTour();
@@ -1262,9 +1345,10 @@ async function selectModel(model, updateHash = true) {
     scene.remove(fanPivotGroup);
     fanPivotGroup = null;
   }
-  if (roomAtmosphereGroup) {
-    scene.remove(roomAtmosphereGroup);
-    roomAtmosphereGroup = null;
+  if (mirrorReflector) {
+    scene.remove(mirrorReflector);
+    mirrorReflector.dispose?.();
+    mirrorReflector = null;
   }
   currentParts = new Map();
   autoRotate = false;
@@ -1280,16 +1364,32 @@ async function selectModel(model, updateHash = true) {
       currentRoot.traverse((obj) => {
         if (obj.name) currentParts.set(obj.name, obj);
         if (obj.isMesh) {
-          obj.castShadow = obj.name !== "balcony_glass" && obj.name !== "ceiling_slab";
+          obj.castShadow =
+            obj.name !== "balcony_glass" &&
+            obj.name !== "ceiling_slab" &&
+            obj.name !== "ceiling_fan" &&
+            obj.name !== "curtains_sheer" &&
+            obj.name !== "area_rug";
           obj.receiveShadow = true;
         }
       });
       scene.add(currentRoot);
 
       const cfg = model.viewerConfig;
-      if (cfg?.supportsMood) {
-        roomAtmosphereGroup = buildRoomAtmosphere();
-        scene.add(roomAtmosphereGroup);
+      // Add real-time planar mirror Reflector on the circular vanity mirror
+      if (cfg?.supportsMood && currentParts.has("mirror_glass")) {
+        const glassMesh = currentParts.get("mirror_glass");
+        glassMesh.visible = false;
+        mirrorReflector = new Reflector(new THREE.CircleGeometry(0.374, 48), {
+          clipBias: 0.003,
+          textureWidth: 512,
+          textureHeight: 512,
+          color: 0xd9e0e8,
+          multisample: 2,
+        });
+        mirrorReflector.position.set(5.366, 1.52, -3.84);
+        mirrorReflector.rotation.y = -Math.PI / 2;
+        scene.add(mirrorReflector);
       }
 
       if (cfg?.fanPart && cfg?.fanPivot && currentParts.has(cfg.fanPart)) {
@@ -1309,14 +1409,14 @@ async function selectModel(model, updateHash = true) {
       currentBounds.getSize(size);
       const maxDim = Math.max(size.x, size.y, size.z, 0.05);
 
-      camera.near = Math.max(0.002, maxDim * 0.005);
+      camera.near = Math.max(0.02, maxDim * 0.005);
       camera.far = Math.max(80, maxDim * 25);
       camera.updateProjectionMatrix();
       controls.minDistance = Math.max(0.02, maxDim * 0.06);
       controls.maxDistance = Math.max(12, maxDim * 8);
 
       keyLight.target.position.copy(center);
-      keyLight.position.set(center.x + maxDim * 1.4, center.y + maxDim * 1.1, center.z + maxDim * 0.6);
+      keyLight.position.set(center.x + maxDim * 1.4, center.y + maxDim * 1.0, center.z + maxDim * 0.5);
       const camSpan = Math.max(1, maxDim * 1.2);
       keyLight.shadow.camera.left = -camSpan;
       keyLight.shadow.camera.right = camSpan;
@@ -1330,15 +1430,16 @@ async function selectModel(model, updateHash = true) {
       gridHelper.scale.setScalar(Math.max(0.1, maxDim / 3));
 
       if (cfg?.presets?.length) {
-        const first = cfg.presets[0];
-        showCeiling = Boolean(first.ceiling);
-        cutSouth = Boolean(first.southCut);
+        const viewParam = new URLSearchParams(location.search).get("view");
+        const chosen = cfg.presets.find((p) => p.id === viewParam) || cfg.presets[0];
+        showCeiling = Boolean(chosen.ceiling);
+        cutSouth = Boolean(chosen.southCut);
         gridHelper.visible = false;
         showGrid = false;
         applyArchitectureVisibility();
         applyMood(Boolean(cfg.supportsMood));
-        camera.position.set(...first.pos);
-        controls.target.set(...first.target);
+        camera.position.set(...chosen.pos);
+        controls.target.set(...chosen.target);
         animTarget = null;
       } else {
         applyMood(false);
@@ -1498,10 +1599,16 @@ renderer.setAnimationLoop(() => {
     controls.update();
   }
 
-  if (stereoMode && !renderer.xr.isPresenting) {
+  if (mirrorReflector) {
+    mirrorReflector.visible = !renderer.xr.isPresenting;
+  }
+
+  if (renderer.xr.isPresenting) {
+    renderer.render(scene, camera);
+  } else if (stereoMode) {
     stereoEffect.render(scene, camera);
   } else {
-    renderer.render(scene, camera);
+    composer.render();
   }
 });
 
