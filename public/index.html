@@ -25,14 +25,13 @@
           </div>
         </div>
         <div class="topbar-meta">
-          <span class="pill-badge ok" id="model-count-badge">Loading portfolio…</span>
-          <span class="pill-badge">Video Tour · PDF / USDZ Omniverse · 360° VR</span>
+          <span class="pill-badge ok" id="model-count-badge">Loading…</span>
         </div>
       </header>
 
       <main>
         <section class="stage-grid">
-          <div class="viewport-card" id="viewport-card">
+          <div class="viewport-card sp-minimal" id="viewport-card">
             <div id="three-container"></div>
             <div id="media-preview" class="media-preview">
               <img id="media-preview-img" alt="Studio preview" />
@@ -60,8 +59,96 @@
                 <button class="ui-btn" id="btn-record">⏺ Record Video</button>
                 <button class="ui-btn" id="btn-vr-walk">🥽 VR 360° Walk</button>
                 <button class="ui-btn" id="btn-stereo">Stereo Split</button>
+                <button class="ui-btn" id="btn-sp-pins" title="Toggle 3D Info Hotspots">📍 Pins</button>
+                <button class="ui-btn" id="btn-sp-theater" title="Expand Studio View (H)">◰ Studio</button>
+                <button class="ui-btn" id="btn-sp-help" title="Controls & Help (?)">?</button>
                 <button class="ui-btn" id="btn-fullscreen" title="Toggle Fullscreen">⛶</button>
                 <div id="webxr-slot"></div>
+              </div>
+            </div>
+
+            <div class="sp-info-bar" id="sp-info-bar" hidden>
+              <div class="sp-info-title" id="sp-info-title">Modern Master Bedroom</div>
+              <div class="sp-info-sub" id="sp-info-sub">Click floor to walk · Drag to look · Click pins to configure</div>
+            </div>
+
+            <div class="sp-hotspots-layer" id="sp-hotspots-layer"></div>
+
+            <div class="sp-hotspot-popup" id="sp-hotspot-popup" hidden>
+              <button class="sp-popup-close" id="sp-popup-close" type="button" aria-label="Close">×</button>
+              <div class="sp-popup-title" id="sp-popup-title"></div>
+              <div class="sp-popup-sub" id="sp-popup-sub"></div>
+              <ul class="sp-popup-specs" id="sp-popup-specs"></ul>
+              <button class="ui-btn tour-cta-btn sp-popup-action" id="sp-popup-action" type="button" hidden></button>
+            </div>
+
+            <div class="sp-views-drawer" id="sp-views-drawer">
+              <button class="sp-drawer-tab" id="sp-views-toggle" type="button" title="Toggle Shapespark Views & Finishes">
+                <span>Views</span>
+              </button>
+              <div class="sp-drawer-body">
+                <div class="sp-drawer-section">
+                  <div class="sp-views-list" id="sp-views-list"></div>
+                </div>
+                <div class="sp-drawer-section" id="sp-config-section">
+                  <div class="sp-swatch-row">
+                    <span class="sp-swatch-label">Lighting</span>
+                    <div class="sp-swatches">
+                      <button class="sp-mode-chip active" type="button" id="sp-mood-day">Day</button>
+                      <button class="sp-mode-chip" type="button" id="sp-mood-night">Night</button>
+                    </div>
+                  </div>
+                  <div class="sp-swatch-row">
+                    <span class="sp-swatch-label">Bedding</span>
+                    <div class="sp-swatches" id="sp-bed-swatches">
+                      <button class="sp-swatch active" type="button" data-bed-theme="slate" title="Slate Indigo" style="background:#2f3846"></button>
+                      <button class="sp-swatch" type="button" data-bed-theme="sand" title="Warm Sand Linen" style="background:#b9aa96"></button>
+                      <button class="sp-swatch" type="button" data-bed-theme="sage" title="Nordic Sage" style="background:#566a61"></button>
+                    </div>
+                  </div>
+                  <div class="sp-swatch-row">
+                    <span class="sp-swatch-label">Chair</span>
+                    <div class="sp-swatches" id="sp-chair-swatches">
+                      <button class="sp-swatch active" type="button" data-chair-theme="navy" title="Midnight Navy" style="background:#0c1b4a"></button>
+                      <button class="sp-swatch" type="button" data-chair-theme="cognac" title="Cognac Saddle" style="background:#7d4224"></button>
+                      <button class="sp-swatch" type="button" data-chair-theme="graphite" title="Graphite Wool" style="background:#383c44"></button>
+                    </div>
+                  </div>
+                </div>
+                <details class="sp-more-details">
+                  <summary>Tools</summary>
+                  <div class="sp-mode-grid">
+                    <button class="ui-btn" type="button" data-sp-elev="top">Top</button>
+                    <button class="ui-btn" type="button" data-sp-elev="front">Front</button>
+                    <button class="ui-btn" type="button" data-sp-elev="left">Left</button>
+                    <button class="ui-btn" type="button" id="sp-proj-toggle">Persp</button>
+                    <button class="ui-btn" type="button" id="sp-xray-toggle">X-Ray</button>
+                    <button class="ui-btn" type="button" id="sp-minimap-toggle">Map</button>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div class="sp-corner-dock" id="sp-corner-dock">
+              <button class="sp-dock-btn" id="sp-dock-hud" type="button" title="Show All Studio Tools">‹</button>
+              <button class="sp-dock-btn" id="sp-dock-help" type="button" title="Walkthrough Controls">?</button>
+              <button class="sp-dock-btn" id="sp-dock-tour" type="button" title="Start Virtual Room Tour">↷</button>
+              <button class="sp-dock-btn" id="sp-dock-fs" type="button" title="Fullscreen">⛶</button>
+            </div>
+
+            <div class="sp-help-modal" id="sp-help-modal" hidden>
+              <div class="sp-help-card">
+                <button class="sp-popup-close" id="sp-help-close" type="button" aria-label="Close help">×</button>
+                <h3>Interactive Walkthrough Controls</h3>
+                <div class="sp-help-grid">
+                  <div><strong>Drag Mouse</strong><span>Look / Orbit camera</span></div>
+                  <div><strong>Click Floor</strong><span>Walk smoothly to spot</span></div>
+                  <div><strong>WASD / Arrows</strong><span>First-person room walk</span></div>
+                  <div><strong>Scroll Wheel</strong><span>Zoom or walk forward</span></div>
+                  <div><strong>Click 📍 Pins</strong><span>Inspect &amp; switch finishes</span></div>
+                  <div><strong>Keys 1–6 / H</strong><span>Jump views / Studio mode</span></div>
+                </div>
+                <button class="cta-btn primary" id="sp-help-ok" type="button">Enter Walkthrough</button>
               </div>
             </div>
 
@@ -92,7 +179,16 @@
               </div>
             </div>
 
-            <div class="viewport-loading" id="viewport-loading">Loading 3D model…</div>
+            <div class="viewport-loading" id="viewport-loading">
+              <img class="sp-cover-bg" id="sp-cover-bg" src="/videos/bedroom-walkthrough-poster.jpg" alt="" />
+              <div class="sp-ring-wrap">
+                <svg class="sp-ring-svg" viewBox="0 0 80 80">
+                  <circle class="sp-ring-track" cx="40" cy="40" r="34" />
+                  <circle class="sp-ring-fill" id="sp-ring-fill" cx="40" cy="40" r="34" />
+                </svg>
+                <div class="sp-loading-text" id="sp-loading-text">Loading 3D scene…</div>
+              </div>
+            </div>
           </div>
 
           <aside class="inspector-card">
@@ -105,29 +201,21 @@
             <div class="stats-grid" id="stats-grid"></div>
 
             <div class="inspector-actions">
-              <button class="cta-btn primary" type="button" id="btn-sidebar-vtour">✨ Start 3D Virtual Room Tour</button>
+              <button class="cta-btn primary" type="button" id="btn-sidebar-vtour">✨ Walk Room Tour</button>
 
               <div class="export-panel">
                 <div class="export-panel-header">
-                  <span>Export 3D &amp; Dossier</span>
-                  <span class="export-badge">Omniverse · AR · CAD · PDF</span>
-                </div>
-                <div class="export-quick-grid">
-                  <button class="cta-btn" type="button" id="btn-download-pdf">📄 Download .PDF</button>
-                  <button class="cta-btn" type="button" id="btn-download-usdz">🧊 .USDZ (Omni)</button>
+                  <span>Download</span>
+                  <span class="export-badge">PDF · USDZ · GLB · PNG</span>
                 </div>
                 <div class="export-picker-row">
                   <select class="export-select" id="export-format-select" aria-label="Choose export format"></select>
                   <button class="cta-btn" type="button" id="btn-download-selected">Download</button>
                 </div>
-                <div class="export-links-row">
-                  <a class="cta-btn" id="btn-download-glb" href="#" download>Download .GLB</a>
-                  <a class="cta-btn" id="btn-download-svg" href="#" download hidden>Blueprint .SVG</a>
-                </div>
               </div>
 
               <div class="controls-note" id="controls-note">
-                Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to walk
+                Drag to look · Click floor to walk · Scroll to zoom
               </div>
             </div>
           </aside>

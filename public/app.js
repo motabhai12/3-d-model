@@ -63,6 +63,61 @@ const btnDownloadUsdz = document.getElementById("btn-download-usdz");
 const exportFormatSelect = document.getElementById("export-format-select");
 const btnDownloadSelected = document.getElementById("btn-download-selected");
 
+const stageGridEl = document.querySelector(".stage-grid");
+const spCoverBg = document.getElementById("sp-cover-bg");
+const spLoadingText = document.getElementById("sp-loading-text");
+const spInfoBar = document.getElementById("sp-info-bar");
+const spInfoTitle = document.getElementById("sp-info-title");
+const spInfoSub = document.getElementById("sp-info-sub");
+const spHotspotsLayer = document.getElementById("sp-hotspots-layer");
+const spHotspotPopup = document.getElementById("sp-hotspot-popup");
+const spPopupClose = document.getElementById("sp-popup-close");
+const spPopupTitle = document.getElementById("sp-popup-title");
+const spPopupSub = document.getElementById("sp-popup-sub");
+const spPopupSpecs = document.getElementById("sp-popup-specs");
+const spPopupAction = document.getElementById("sp-popup-action");
+const spViewsDrawer = document.getElementById("sp-views-drawer");
+const spViewsToggle = document.getElementById("sp-views-toggle");
+const spViewsList = document.getElementById("sp-views-list");
+const spConfigSection = document.getElementById("sp-config-section");
+const spProjToggle = document.getElementById("sp-proj-toggle");
+const spXrayToggle = document.getElementById("sp-xray-toggle");
+const spMinimapToggle = document.getElementById("sp-minimap-toggle");
+const spHelpModal = document.getElementById("sp-help-modal");
+const spHelpClose = document.getElementById("sp-help-close");
+const spHelpOk = document.getElementById("sp-help-ok");
+const btnSpPins = document.getElementById("btn-sp-pins");
+const btnSpTheater = document.getElementById("btn-sp-theater");
+const btnSpHelp = document.getElementById("btn-sp-help");
+const spCornerDock = document.getElementById("sp-corner-dock");
+const spDockHud = document.getElementById("sp-dock-hud");
+const spDockHelp = document.getElementById("sp-dock-help");
+const spDockTour = document.getElementById("sp-dock-tour");
+const spDockFs = document.getElementById("sp-dock-fs");
+const spMoodDay = document.getElementById("sp-mood-day");
+const spMoodNight = document.getElementById("sp-mood-night");
+
+spDockHud?.addEventListener("click", () => {
+  const minimal = viewportCard?.classList.toggle("sp-minimal");
+  if (spDockHud) {
+    spDockHud.textContent = minimal ? "‹" : "›";
+    spDockHud.title = minimal ? "Show All Studio Tools" : "Minimal Shapespark UI";
+  }
+});
+spDockHelp?.addEventListener("click", () => btnSpHelp?.click());
+spDockTour?.addEventListener("click", () => btnVirtualTour?.click());
+spDockFs?.addEventListener("click", () => btnFullscreen?.click());
+spMoodDay?.addEventListener("click", () => {
+  nightMood = false;
+  applyMood(true);
+  if (archToggleUpdater) archToggleUpdater();
+});
+spMoodNight?.addEventListener("click", () => {
+  nightMood = true;
+  applyMood(true);
+  if (archToggleUpdater) archToggleUpdater();
+});
+
 const modelCountBadge = document.getElementById("model-count-badge");
 const filterPillsEl = document.getElementById("filter-pills");
 const galleryGridEl = document.getElementById("gallery-grid");
@@ -111,6 +166,9 @@ new HDRLoader().load(
 );
 
 const camera = new THREE.PerspectiveCamera(46, 1, 0.01, 120);
+const orthoCamera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.05, 80);
+let useOrtho = false;
+let activeCam = camera;
 const xrRig = new THREE.Group();
 xrRig.add(camera);
 scene.add(xrRig);
@@ -165,34 +223,34 @@ gridHelper.visible = false;
 scene.add(gridHelper);
 
 // Physically-Calibrated Architectural Daylight + Soft GI Fill
-const hemiLight = new THREE.HemisphereLight(0xf9fbff, 0x8f877d, 1.05);
+const hemiLight = new THREE.HemisphereLight(0xf6f9ff, 0x877b6c, 0.46);
 scene.add(hemiLight);
 
-// Natural Daylight Sun entering from East balcony window
-const keyLight = new THREE.DirectionalLight(0xfffaf2, 1.75);
-keyLight.position.set(8.8, 3.8, 1.2);
+// Natural Daylight Sun angled directly through the East balcony glazing & muntins
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 3.25);
+keyLight.position.set(10.5, 3.05, -0.75);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
-keyLight.shadow.bias = -0.0003;
-keyLight.shadow.normalBias = 0.014;
-keyLight.shadow.radius = 5;
+keyLight.shadow.bias = -0.0002;
+keyLight.shadow.normalBias = 0.008;
+keyLight.shadow.radius = 1.6;
 scene.add(keyLight);
 scene.add(keyLight.target);
 
 // Cool sky fill bounce from opposite side
-const fillLight = new THREE.DirectionalLight(0xe4eeff, 0.42);
-fillLight.position.set(-5, 3.5, -3);
+const fillLight = new THREE.DirectionalLight(0xdce8fa, 0.28);
+fillLight.position.set(-5, 3.2, -2.5);
 scene.add(fillLight);
 
-// Soft bounce light from the oak floor upward onto walls & ceiling
-const floorBounceLight = new THREE.DirectionalLight(0xd9d3c9, 0.3);
-floorBounceLight.position.set(2.8, -2.0, -2.2);
-floorBounceLight.target.position.set(2.8, 2.8, -2.2);
+// Soft warm bounce light from the oak floor upward onto walls & ceiling
+const floorBounceLight = new THREE.DirectionalLight(0xd9ccb8, 0.24);
+floorBounceLight.position.set(3.2, -2.0, -2.2);
+floorBounceLight.target.position.set(3.2, 2.8, -2.2);
 scene.add(floorBounceLight);
 scene.add(floorBounceLight.target);
 
 // Window Daylight RectAreaLight pouring through the balcony sliding glass door
-const balconyAreaLight = new THREE.RectAreaLight(0xf8fbff, 0, 2.4, 2.25);
+const balconyAreaLight = new THREE.RectAreaLight(0xf2f7ff, 0, 2.4, 2.25);
 balconyAreaLight.position.set(5.36, 1.2, -1.8);
 balconyAreaLight.lookAt(2.2, 1.0, -2.2);
 scene.add(balconyAreaLight);
@@ -203,106 +261,192 @@ headboardAreaLight.position.set(4.01, 1.74, -4.16);
 headboardAreaLight.lookAt(4.01, 1.4, -2.5);
 scene.add(headboardAreaLight);
 
-// Warm LED wall-graze lights + brass sconce + soft ceiling room fill
+// Warm LED wall-graze lights + brass sconce + bedside table lamp pool + soft room fill
 const warmLights = [
-  new THREE.PointLight(0xffdfb0, 0, 2.6, 2.0), // Top fluted LED graze
-  new THREE.PointLight(0xffdfb0, 0, 2.2, 2.0), // Bottom fluted LED graze
-  new THREE.PointLight(0xffd292, 0, 3.2, 2.0), // Brass wall sconce
-  new THREE.PointLight(0xf8f9fc, 0, 9.5, 1.4), // Soft overhead room daylight bounce
+  new THREE.PointLight(0xffdfb0, 0, 2.6, 2.0), // 0: Top fluted LED graze
+  new THREE.PointLight(0xffdfb0, 0, 2.2, 2.0), // 1: Bottom fluted LED graze
+  new THREE.PointLight(0xffcb82, 0, 3.0, 2.0), // 2: Brass wall sconce
+  new THREE.PointLight(0xf8f9fc, 0, 9.0, 1.4), // 3: Soft overhead room daylight bounce
+  new THREE.PointLight(0xffbd6b, 0, 2.8, 1.8), // 4: Nightstand table lamp warm pool
 ];
 warmLights[0].position.set(4.01, 2.53, -4.11);
 warmLights[1].position.set(4.01, 0.94, -4.11);
 warmLights[2].position.set(2.63, 2.02, -4.02);
 warmLights[3].position.set(2.8, 2.52, -2.3);
+warmLights[4].position.set(2.78, 0.78, -4.02);
 warmLights.forEach((l) => scene.add(l));
 
-// Exterior Sunlit Skyline & Foliage Backdrop (visible through balcony glass)
+// Vertical lamp shade cones (casting soft peach light up & down wall behind nightstand)
+const lampSpotUp = new THREE.SpotLight(0xffba6b, 0, 3.0, Math.PI / 2.8, 0.85, 1.6);
+lampSpotUp.position.set(2.78, 0.82, -4.02);
+lampSpotUp.target.position.set(2.78, 2.4, -4.18);
+const lampSpotDown = new THREE.SpotLight(0xffc880, 0, 2.2, Math.PI / 2.6, 0.85, 1.6);
+lampSpotDown.position.set(2.78, 0.78, -4.02);
+lampSpotDown.target.position.set(2.85, 0.0, -3.85);
+scene.add(lampSpotUp, lampSpotUp.target, lampSpotDown, lampSpotDown.target);
+
+// Shared uniforms for lightweight procedural Architectural Baked GI + Contact AO
+const giUniforms = {
+  uGiEnabled: { value: 0.0 },
+  uGiNight: { value: 0.0 },
+};
+
+function attachArchitecturalGI(mat) {
+  if (!mat || mat.userData?.giAttached) return;
+  if (!(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) return;
+  mat.userData = { ...mat.userData, giAttached: true };
+  mat.customProgramCacheKey = () => "arch_gi_v1";
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGiEnabled = giUniforms.uGiEnabled;
+    shader.uniforms.uGiNight = giUniforms.uGiNight;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vGiWorldPos;
+        varying vec3 vGiWorldNormal;`
+      )
+      .replace(
+        "#include <worldpos_vertex>",
+        `#include <worldpos_vertex>
+        vec4 giWp = modelMatrix * vec4(transformed, 1.0);
+        vGiWorldPos = giWp.xyz;
+        vGiWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        uniform float uGiEnabled;
+        uniform float uGiNight;
+        varying vec3 vGiWorldPos;
+        varying vec3 vGiWorldNormal;
+        float giRectMask(vec2 p, vec2 bmin, vec2 bmax, float feather) {
+          vec2 d = max(bmin - p, p - bmax);
+          return 1.0 - smoothstep(0.0, feather, length(max(d, 0.0)));
+        }`
+      )
+      .replace(
+        "#include <dithering_fragment>",
+        `if (uGiEnabled > 0.5 && vGiWorldPos.x > -0.25 && vGiWorldPos.x < 5.65 && vGiWorldPos.z > -5.1 && vGiWorldPos.z < 0.25) {
+          float dxEdge = min(abs(vGiWorldPos.x - 0.0), abs(5.40 - vGiWorldPos.x));
+          float dzEdge = min(abs(vGiWorldPos.z + 4.20), abs(0.0 - vGiWorldPos.z));
+          float dyFloor = clamp(vGiWorldPos.y, 0.0, 2.85);
+          float dyCeil = max(2.85 - vGiWorldPos.y, 0.0);
+
+          // Baked architectural corner & cove crease occlusion
+          float cornerCrevice = mix(0.84, 1.0, smoothstep(0.0, 0.36, max(dxEdge, dzEdge)));
+          float wallFloorCrease = mix(0.87, 1.0, smoothstep(0.0, 0.24, min(dyFloor, min(dxEdge, dzEdge) + 0.08)));
+          float wallCeilCrease = mix(0.86, 1.0, smoothstep(0.0, 0.34, min(dyCeil, min(dxEdge, dzEdge) + 0.08)));
+
+          // Contact shadows under bed, chair, wardrobe, vanity, and floating TV console
+          float floorBand = 1.0 - smoothstep(0.0, 0.14, dyFloor);
+          float underBed = giRectMask(vGiWorldPos.xz, vec2(3.04, -4.16), vec2(4.84, -2.02), 0.22);
+          float underChair = giRectMask(vGiWorldPos.xz, vec2(0.68, -4.08), vec2(1.44, -3.30), 0.18);
+          float underWardrobe = giRectMask(vGiWorldPos.xz, vec2(0.0, -4.18), vec2(0.64, -2.04), 0.14);
+          float underConsole = giRectMask(vGiWorldPos.xz, vec2(3.10, -0.34), vec2(4.96, 0.0), 0.22) * (1.0 - smoothstep(0.0, 0.42, dyFloor));
+          float contactAo = 1.0 - floorBand * 0.24 * max(max(underBed, underChair), underWardrobe) - underConsole * 0.15;
+
+          float totalAo = clamp(cornerCrevice * wallFloorCrease * wallCeilCrease * contactAo, 0.62, 1.0);
+          gl_FragColor.rgb *= mix(1.0, totalAo, 0.92);
+
+          // Soft east-window sky bounce & warm headboard glow
+          float winDist = length(vGiWorldPos - vec3(5.38, 1.35, -1.85));
+          float skyBounce = (1.0 - uGiNight) * exp(-winDist * 0.36) * (0.045 + 0.03 * max(-vGiWorldNormal.x, 0.0));
+          float warmDist = length(vGiWorldPos - vec3(4.01, 1.65, -4.12));
+          float warmBounce = mix(0.018, 0.065, uGiNight) * exp(-warmDist * 0.55);
+          gl_FragColor.rgb += vec3(0.86, 0.92, 1.0) * skyBounce + vec3(1.0, 0.78, 0.52) * warmBounce;
+        }
+        #include <dithering_fragment>`
+      );
+  };
+}
+
+// Exterior Sunlit Mountain Ridge, Pines, Meadow & Sky Panorama (visible through balcony glass)
 const exteriorGroup = new THREE.Group();
 exteriorGroup.visible = false;
 {
-  const skyGeo = new THREE.SphereGeometry(48, 24, 16);
-  const skyCanvas = document.createElement("canvas");
-  skyCanvas.width = 16;
-  skyCanvas.height = 256;
-  const sctx = skyCanvas.getContext("2d");
-  const grad = sctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, "#a8c7e4");
-  grad.addColorStop(0.42, "#dfebf6");
-  grad.addColorStop(0.55, "#f4f2ec");
-  grad.addColorStop(1.0, "#c8c5be");
-  sctx.fillStyle = grad;
-  sctx.fillRect(0, 0, 16, 256);
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  exteriorGroup.add(
-    new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide }))
-  );
+  const panoCanvas = document.createElement("canvas");
+  panoCanvas.width = 2048;
+  panoCanvas.height = 1024;
+  const pctx = panoCanvas.getContext("2d");
 
-  // Soft atmospheric distant high-rise towers + airy haze matching sunlit balcony photo
-  const towerCanvas = document.createElement("canvas");
-  towerCanvas.width = 128;
-  towerCanvas.height = 256;
-  const tctx = towerCanvas.getContext("2d");
-  tctx.fillStyle = "#f2f1ed";
-  tctx.fillRect(0, 0, 128, 256);
-  for (let y = 12; y < 250; y += 22) {
-    for (let x = 10; x < 118; x += 26) {
-      tctx.fillStyle = "#e1e6ec";
-      tctx.fillRect(x, y, 16, 12);
+  // Crisp daytime sky gradient
+  const skyGrad = pctx.createLinearGradient(0, 0, 0, 620);
+  skyGrad.addColorStop(0.0, "#5e97d1");
+  skyGrad.addColorStop(0.45, "#8fc0ea");
+  skyGrad.addColorStop(0.85, "#cfe4f4");
+  skyGrad.addColorStop(1.0, "#e5eef4");
+  pctx.fillStyle = skyGrad;
+  pctx.fillRect(0, 0, 2048, 620);
+
+  // Soft sunlit cumulus wisps
+  for (let i = 0; i < 28; i++) {
+    const cx = (i * 173) % 2048;
+    const cy = 120 + ((i * 67) % 240);
+    const rw = 160 + (i % 4) * 76;
+    const rh = 36 + (i % 3) * 16;
+    const cg = pctx.createRadialGradient(cx, cy, 8, cx, cy, rw);
+    cg.addColorStop(0, "rgba(255, 255, 255, 0.56)");
+    cg.addColorStop(1, "rgba(255, 255, 255, 0)");
+    pctx.fillStyle = cg;
+    pctx.beginPath();
+    pctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+    pctx.fill();
+  }
+
+  // Sunlit misty hillside ridge
+  pctx.fillStyle = "#8a9f77";
+  pctx.beginPath();
+  pctx.moveTo(0, 600);
+  for (let x = 0; x <= 2048; x += 24) {
+    const y = 455 + Math.sin(x * 0.004) * 62 + Math.cos(x * 0.011) * 26;
+    pctx.lineTo(x, y);
+  }
+  pctx.lineTo(2048, 760);
+  pctx.lineTo(0, 760);
+  pctx.closePath();
+  pctx.fill();
+
+  // Closer warm sunlit meadow & soft layered conifer clusters
+  const meadowGrad = pctx.createLinearGradient(0, 585, 0, 1024);
+  meadowGrad.addColorStop(0.0, "#859f4a");
+  meadowGrad.addColorStop(0.35, "#a3a75d");
+  meadowGrad.addColorStop(1.0, "#8e8858");
+  pctx.fillStyle = meadowGrad;
+  pctx.fillRect(0, 585, 2048, 439);
+
+  pctx.save();
+  pctx.filter = "blur(2.5px)";
+  for (let i = 0; i < 85; i++) {
+    const tx = (i * 31 + (i % 7) * 19) % 2048;
+    const baseY = 558 + (i % 9) * 14;
+    const h = 68 + (i % 5) * 26;
+    pctx.fillStyle = i % 2 === 0 ? "#435c36" : "#354a2c";
+    for (let t = 0; t < 3; t++) {
+      const ty = baseY - t * (h * 0.28);
+      const tw = h * (0.28 - t * 0.06);
+      const th = h * 0.45;
+      pctx.beginPath();
+      pctx.moveTo(tx, ty - th);
+      pctx.lineTo(tx - tw, ty);
+      pctx.lineTo(tx + tw, ty);
+      pctx.closePath();
+      pctx.fill();
     }
   }
-  const towerTex = new THREE.CanvasTexture(towerCanvas);
-  towerTex.colorSpace = THREE.SRGBColorSpace;
-  towerTex.wrapS = THREE.RepeatWrapping;
-  towerTex.wrapT = THREE.RepeatWrapping;
-  towerTex.repeat.set(2, 4);
+  pctx.restore();
 
-  const towerMat = new THREE.MeshStandardMaterial({
-    map: towerTex,
-    roughness: 0.9,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.45,
-  });
-  const towers = [
-    [20, 6, -11, 5, 24, 5],
-    [24, 7, -4.5, 6, 30, 6],
-    [21, 5, 2.5, 5, 22, 6],
-    [27, 8, -1, 7, 34, 7],
-    [23, 6, 8.5, 5, 24, 5],
-  ];
-  for (const [x, y, z, w, h, d] of towers) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMat);
-    m.position.set(x, y - 4, z);
-    exteriorGroup.add(m);
-  }
-
-  // Soft sunlit distant tree-line strip below balcony rail (not spheres)
-  const canopyCanvas = document.createElement("canvas");
-  canopyCanvas.width = 256;
-  canopyCanvas.height = 128;
-  const cctx = canopyCanvas.getContext("2d");
-  cctx.clearRect(0, 0, 256, 128);
-  for (let i = 0; i < 48; i++) {
-    const cx = (i * 29) % 256;
-    const cy = 62 + ((i * 17) % 36);
-    const rad = 24 + (i % 4) * 8;
-    const g = cctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
-    g.addColorStop(0, "rgba(138, 162, 120, 0.78)");
-    g.addColorStop(1, "rgba(180, 198, 165, 0)");
-    cctx.fillStyle = g;
-    cctx.beginPath();
-    cctx.arc(cx, cy, rad, 0, Math.PI * 2);
-    cctx.fill();
-  }
-  const canopyTex = new THREE.CanvasTexture(canopyCanvas);
-  canopyTex.colorSpace = THREE.SRGBColorSpace;
-  const canopyPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 5.5),
-    new THREE.MeshBasicMaterial({ map: canopyTex, transparent: true, depthWrite: false })
+  const panoTex = new THREE.CanvasTexture(panoCanvas);
+  panoTex.colorSpace = THREE.SRGBColorSpace;
+  panoTex.anisotropy = 4;
+  const backdrop = new THREE.Mesh(
+    new THREE.CylinderGeometry(28, 28, 22, 48, 1, true),
+    new THREE.MeshBasicMaterial({ map: panoTex, side: THREE.BackSide })
   );
-  canopyPlane.position.set(13.5, 0.2, -1.8);
-  canopyPlane.rotation.y = -Math.PI / 2;
-  exteriorGroup.add(canopyPlane);
+  backdrop.position.set(3.0, 2.2, -2.0);
+  backdrop.rotation.y = Math.PI * 0.35;
+  exteriorGroup.add(backdrop);
 }
 scene.add(exteriorGroup);
 
@@ -429,6 +573,107 @@ function applyPbrMapsOnly(mat, set, colorHex, normalScale = 0.4, roughness = 0.8
   mat.needsUpdate = true;
 }
 
+function getWeaveTexture(key, baseHex, slubHex, repeat = 6) {
+  const k = `weave_${key}`;
+  if (pbrSetCache.has(k)) return pbrSetCache.get(k);
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = slubHex;
+  for (let y = 0; y < 256; y += 4) {
+    ctx.globalAlpha = ((y * 13) % 7) * 0.025 + 0.04;
+    ctx.fillRect(0, y, 256, 2);
+  }
+  for (let x = 0; x < 256; x += 4) {
+    ctx.globalAlpha = ((x * 17) % 7) * 0.022 + 0.035;
+    ctx.fillRect(x, 0, 2, 256);
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  pbrSetCache.set(k, tex);
+  return tex;
+}
+
+function getPlasterDiffuseTexture() {
+  const k = "plaster_diff";
+  if (pbrSetCache.has(k)) return pbrSetCache.get(k);
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#ddd4c9";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 60; i++) {
+    const x = (i * 53) % 256;
+    const y = (i * 89) % 256;
+    const rad = 24 + (i % 5) * 14;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
+    g.addColorStop(0, i % 2 === 0 ? "rgba(255,250,244,0.08)" : "rgba(165,152,138,0.08)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.2, 1.2);
+  pbrSetCache.set(k, tex);
+  return tex;
+}
+
+function getVintageRugTexture() {
+  const k = "vintage_rug_diff";
+  if (pbrSetCache.has(k)) return pbrSetCache.get(k);
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#cbc3b7";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 41) % 256;
+    const y = (i * 67) % 256;
+    ctx.fillStyle = i % 3 === 0 ? "rgba(145,134,120,0.16)" : "rgba(242,238,230,0.18)";
+    ctx.fillRect(x, y, 18 + (i % 5) * 6, 4);
+  }
+  ctx.strokeStyle = "rgba(120, 110, 98, 0.22)";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(12, 12, 232, 232);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 1);
+  pbrSetCache.set(k, tex);
+  return tex;
+}
+
+function applyOrganicClothWrinkles(mesh, ampMeters = 0.0055, freq = 13.0) {
+  const geom = mesh?.geometry;
+  if (!geom?.attributes?.position || geom.userData?.wrinkled) return;
+  geom.userData = { ...geom.userData, wrinkled: true };
+  const pos = geom.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    // Purely position-dependent vertical ripple so shared edges stay 100% sealed (zero cracks)
+    const w1 = Math.sin(x * freq + z * (freq * 0.72)) * Math.cos(z * (freq * 0.85) - x * 4.5);
+    const w2 = Math.sin(x * (freq * 2.1) - z * 6.0) * 0.35;
+    pos.setY(i, y + (w1 + w2) * ampMeters);
+  }
+  pos.needsUpdate = true;
+  geom.computeVertexNormals();
+}
+
 function enhancePbrMaterials(root) {
   root.traverse((obj) => {
     if (!obj.isMesh) return;
@@ -439,30 +684,58 @@ function enhancePbrMaterials(root) {
     const name = (mat.name || "").toLowerCase();
 
     if (name === "oak_floor" || name === "skirting_wood") {
-      applyPbrSet(mat, loadPolyHavenSet("wood_planks_grey", 0.45, 0.45), 0xd8d2ca, 0.65, 0.58, 0.65);
+      applyPbrSet(mat, loadPolyHavenSet("wood_planks_grey", 0.45, 0.45), 0xe3d3be, 0.65, 0.44, 0.78);
     } else if (name === "balcony_tile" || name === "balcony_stucco") {
-      applyPbrMapsOnly(mat, loadPolyHavenSet("brushed_concrete", 0.55, 0.55), 0xdad5cd, 0.35, 0.86, 0.25);
+      applyPbrMapsOnly(mat, loadPolyHavenSet("brushed_concrete", 0.55, 0.55), 0xdad2c6, 0.35, 0.86, 0.25);
     } else if (name === "walnut_wood") {
-      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0x8c6344, 0.55, 0.52, 0.48);
+      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0x8f6343, 0.55, 0.48, 0.52);
     } else if (name === "teak_wood") {
-      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0xc48b58, 0.55, 0.56, 0.45);
+      applyPbrSet(mat, loadPolyHavenSet("american_walnut_veneer", 0.8, 0.8), 0xc48b58, 0.55, 0.52, 0.48);
     } else if (name === "stone_flute") {
-      applyPbrMapsOnly(mat, loadPolyHavenSet("brushed_concrete", 0.85, 0.85), 0xd4d3ce, 0.48, 0.82, 0.28);
-    } else if (name === "plaster_wall" || name === "ceiling_white" || name === "soffit_white") {
-      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.55, 0.55), 0xf0ede6, 0.14, 0.92, 0.18);
+      applyPbrMapsOnly(mat, loadPolyHavenSet("brushed_concrete", 0.85, 0.85), 0xcfcfc9, 0.48, 0.82, 0.28);
+    } else if (name === "plaster_wall") {
+      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.55, 0.55), 0xffffff, 0.16, 0.90, 0.20);
+      mat.map = getPlasterDiffuseTexture();
+      mat.needsUpdate = true;
+    } else if (name === "ceiling_white" || name === "soffit_white") {
+      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.55, 0.55), 0xece6de, 0.12, 0.92, 0.18);
+    } else if (name === "bronze_frame") {
+      mat.color.setHex(0x1b1e23);
+      mat.metalness = 0.55;
+      mat.roughness = 0.34;
+      mat.envMapIntensity = 0.7;
+      mat.needsUpdate = true;
     } else if (name === "wardrobe_grey" || name === "matte_grey") {
-      const col = name === "wardrobe_grey" ? 0x8f9291 : 0x8f969e;
-      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.9, 0.9), col, 0.06, 0.42, 0.55);
+      const col = name === "wardrobe_grey" ? 0x8d8e8a : 0x8f949a;
+      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.9, 0.9), col, 0.06, 0.44, 0.55);
     } else if (name === "ns_white" || name === "bed_white" || name === "wardrobe_white" || name === "ac_white") {
-      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.9, 0.9), 0xf0f1f3, 0.05, 0.4, 0.45);
+      applyPbrMapsOnly(mat, loadPolyHavenSet("painted_plaster_wall", 0.9, 0.9), 0xedeae4, 0.05, 0.42, 0.42);
     } else if (name === "duvet_slate" || name === "pillow_dark") {
-      applyPbrMapsOnly(mat, loadPolyHavenSet("ribbed_corduroy", 2.4, 2.4), 0x2f3846, 0.85, 0.92, 0.16);
-    } else if (name === "throw_grey" || name === "rug_woven") {
-      const tint = name === "rug_woven" ? 0xcac5bc : 0x7c8593;
-      applyPbrMapsOnly(mat, loadPolyHavenSet("waffle_pique_cotton", 3.0, 3.0), tint, 0.9, 0.94, 0.14);
+      applyPbrMapsOnly(mat, loadPolyHavenSet("ribbed_corduroy", 2.4, 2.4), 0x606669, 0.78, 0.94, 0.15);
+      mat.map = getWeaveTexture("duvet", "#d8d8d6", "#a8aca9", 5.5);
+      mat.needsUpdate = true;
+      applyOrganicClothWrinkles(obj, name === "duvet_slate" ? 0.0085 : 0.006, 11.5);
+    } else if (name === "throw_grey") {
+      applyPbrMapsOnly(mat, loadPolyHavenSet("waffle_pique_cotton", 3.0, 3.0), 0x9aa0a8, 0.85, 0.94, 0.14);
+      mat.map = getWeaveTexture("throw", "#e4e6e8", "#b2b7be", 7.0);
+      mat.needsUpdate = true;
+      applyOrganicClothWrinkles(obj, 0.006, 13.0);
+    } else if (name === "rug_woven") {
+      applyPbrMapsOnly(mat, loadPolyHavenSet("waffle_pique_cotton", 3.0, 3.0), 0xffffff, 0.85, 0.96, 0.14);
+      mat.map = getVintageRugTexture();
+      mat.needsUpdate = true;
     } else if (name === "sheet_light" || name === "curtain_linen") {
-      const tint = name === "curtain_linen" ? 0x9aa1aa : 0xe9ebef;
-      applyPbrMapsOnly(mat, loadPolyHavenSet("waffle_pique_cotton", 3.2, 3.2), tint, 0.25, 0.88, 0.18);
+      const tint = name === "curtain_linen" ? 0x9a9c9a : 0xe8e4dc;
+      applyPbrMapsOnly(mat, loadPolyHavenSet("waffle_pique_cotton", 3.2, 3.2), tint, 0.25, 0.90, 0.18);
+      mat.map = getWeaveTexture(name, "#f2f0ec", "#cfccc5", 6.0);
+      mat.needsUpdate = true;
+      if (name === "curtain_linen") applyOrganicClothWrinkles(obj, 0.009, 7.5);
+    } else if (name === "lamp_linen_glow") {
+      mat.map = getWeaveTexture("shade", "#ffe6c0", "#e6b87c", 5.0);
+      mat.emissive.setHex(0xffb45c);
+      mat.emissiveIntensity = 1.05;
+      mat.roughness = 0.76;
+      mat.needsUpdate = true;
     } else if (name === "curtain_sheer") {
       obj.material = new THREE.MeshPhysicalMaterial({
         color: 0xf6f5f2,
@@ -561,6 +834,19 @@ function enhancePbrMaterials(root) {
         envMapIntensity: 1.4,
       });
     }
+
+    if (
+      name !== "warm_led" &&
+      name !== "sconce_glow" &&
+      name !== "downlight_glow" &&
+      name !== "mirror_halo" &&
+      name !== "lamp_linen_glow" &&
+      name !== "clear_glass" &&
+      name !== "mirror_surface" &&
+      name !== "curtain_sheer"
+    ) {
+      attachArchitecturalGI(obj.material);
+    }
   });
 }
 
@@ -612,8 +898,15 @@ let autoShootRunning = false;
 function resizeRenderer() {
   const w = container.clientWidth || 640;
   const h = container.clientHeight || 480;
-  camera.aspect = w / h;
+  const aspect = w / h;
+  camera.aspect = aspect;
   camera.updateProjectionMatrix();
+  const halfH = 3.8;
+  orthoCamera.left = -halfH * aspect;
+  orthoCamera.right = halfH * aspect;
+  orthoCamera.top = halfH;
+  orthoCamera.bottom = -halfH;
+  orthoCamera.updateProjectionMatrix();
   renderer.setSize(w, h);
   renderer.setViewport(0, 0, w, h);
   composer.setSize(w, h);
@@ -666,6 +959,10 @@ document.querySelectorAll("#mode-tabs button").forEach((btn) => {
 });
 
 function applyMood(supportsMood) {
+  giUniforms.uGiEnabled.value = supportsMood ? 1.0 : 0.0;
+  giUniforms.uGiNight.value = supportsMood && nightMood ? 1.0 : 0.0;
+  spMoodDay?.classList.toggle("active", !nightMood);
+  spMoodNight?.classList.toggle("active", nightMood);
   exteriorGroup.visible = Boolean(supportsMood && !nightMood);
   scene.environment = supportsMood && interiorHdriEnv ? interiorHdriEnv : fallbackEnv;
 
@@ -680,11 +977,13 @@ function applyMood(supportsMood) {
     balconyAreaLight.intensity = 0;
     headboardAreaLight.intensity = 0;
     warmLights.forEach((l) => (l.intensity = 0));
+    lampSpotUp.intensity = 0;
+    lampSpotDown.intensity = 0;
     gtaoPass.blendIntensity = 0.45;
     return;
   }
 
-  gtaoPass.blendIntensity = 0.62;
+  gtaoPass.blendIntensity = 0.68;
   if (nightMood) {
     scene.background = new THREE.Color(0x080b12);
     renderer.toneMappingExposure = 0.96;
@@ -698,21 +997,27 @@ function applyMood(supportsMood) {
     warmLights[0].intensity = 1.1;
     warmLights[1].intensity = 0.95;
     warmLights[2].intensity = 1.5;
-    warmLights[3].intensity = 1.1;
+    warmLights[3].intensity = 1.05;
+    warmLights[4].intensity = 1.6;
+    lampSpotUp.intensity = 2.6;
+    lampSpotDown.intensity = 2.1;
   } else {
-    scene.background = new THREE.Color(0xdbe6f2);
-    renderer.toneMappingExposure = 1.05;
-    keyLight.intensity = 1.85;
-    hemiLight.intensity = 1.05;
-    fillLight.intensity = 0.42;
-    floorBounceLight.intensity = 0.3;
-    scene.environmentIntensity = 0.62;
-    balconyAreaLight.intensity = 2.6;
-    headboardAreaLight.intensity = 0.35;
-    warmLights[0].intensity = 0.42;
-    warmLights[1].intensity = 0.35;
-    warmLights[2].intensity = 0.55;
-    warmLights[3].intensity = 0.9;
+    scene.background = new THREE.Color(0xaecce6);
+    renderer.toneMappingExposure = 1.02;
+    keyLight.intensity = 3.25;
+    hemiLight.intensity = 0.46;
+    fillLight.intensity = 0.28;
+    floorBounceLight.intensity = 0.24;
+    scene.environmentIntensity = 0.46;
+    balconyAreaLight.intensity = 1.85;
+    headboardAreaLight.intensity = 0.22;
+    warmLights[0].intensity = 0.35;
+    warmLights[1].intensity = 0.28;
+    warmLights[2].intensity = 0.65;
+    warmLights[3].intensity = 0.16;
+    warmLights[4].intensity = 0.72;
+    lampSpotUp.intensity = 1.35;
+    lampSpotDown.intensity = 1.05;
   }
 }
 
@@ -1333,7 +1638,7 @@ function clampToWalkBounds(pos) {
 }
 
 function drawMinimap() {
-  if (!virtualTourMode || !vtourRadar) return;
+  if ((!virtualTourMode && vtourMinimap?.hidden) || !vtourRadar) return;
   const ctx = vtourRadar.getContext("2d");
   const w = vtourRadar.width;
   const h = vtourRadar.height;
@@ -1432,6 +1737,7 @@ function enterVirtualTour(startIdx = 0) {
   if (vtourHotspotsGroup) vtourHotspotsGroup.visible = true;
   if (vtourMinimap) vtourMinimap.hidden = false;
   if (vtourBar) vtourBar.hidden = false;
+  if (spCornerDock) spCornerDock.hidden = true;
   viewerControls.style.display = "none";
   if (btnVirtualTour) {
     btnVirtualTour.classList.add("active");
@@ -1458,6 +1764,7 @@ function exitVirtualTour() {
   if (vtourMinimap) vtourMinimap.hidden = true;
   if (vtourBar) vtourBar.hidden = true;
   if (vtourTooltip) vtourTooltip.hidden = true;
+  if (spCornerDock) spCornerDock.hidden = false;
   if (currentMode === "3d") viewerControls.style.display = "flex";
   if (btnVirtualTour) {
     btnVirtualTour.classList.remove("active");
@@ -1512,6 +1819,348 @@ btnFullscreen?.addEventListener("click", () => {
   }
 });
 
+// Shapespark-style Floor Walk Reticle + 3D Object Hotspots + Room Finish Configurator
+let spPinsVisible = false;
+let spHotspotItems = [];
+let spActiveHotspotId = null;
+let spBedThemeIdx = 0;
+let spChairThemeIdx = 0;
+
+const BED_THEMES = [
+  { id: "slate", duvet: 0x2f3846, pillow: 0x2f3846, throw: 0x7c8593, sheet: 0xe9ebef },
+  { id: "sand", duvet: 0xb9aa96, pillow: 0x8f7f6d, throw: 0xded6ca, sheet: 0xf4f1eb },
+  { id: "sage", duvet: 0x566a61, pillow: 0x40514a, throw: 0xa5b3ab, sheet: 0xeef1ee },
+];
+
+const CHAIR_THEMES = [
+  { id: "navy", color: 0x0c1b4a, sheen: 0x28499e },
+  { id: "cognac", color: 0x7d4224, sheen: 0xb8764c },
+  { id: "graphite", color: 0x383c44, sheen: 0x646b77 },
+];
+
+const spFloorCursor = new THREE.Group();
+{
+  const outerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.21, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  outerRing.rotation.x = -Math.PI / 2;
+  const centerDot = new THREE.Mesh(
+    new THREE.CircleGeometry(0.055, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x7aa2f7,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  centerDot.rotation.x = -Math.PI / 2;
+  centerDot.position.y = 0.001;
+  spFloorCursor.add(outerRing, centerDot);
+  spFloorCursor.visible = false;
+  scene.add(spFloorCursor);
+}
+
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const floorHitPoint = new THREE.Vector3();
+
+function isPointInsideWalkBounds(x, z) {
+  const wb = activeModel?.viewerConfig?.walkBounds;
+  if (!wb) return false;
+  if (x < wb.minX || x > wb.maxX || z < wb.minZ || z > wb.maxZ) return false;
+  for (const box of wb.obstacles || []) {
+    if (x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ) return false;
+  }
+  return true;
+}
+
+function setProjectionMode(ortho) {
+  useOrtho = Boolean(ortho);
+  if (useOrtho) {
+    orthoCamera.position.copy(camera.position);
+    orthoCamera.quaternion.copy(camera.quaternion);
+    orthoCamera.zoom = 1.0;
+    orthoCamera.updateProjectionMatrix();
+    activeCam = orthoCamera;
+  } else {
+    camera.position.copy(orthoCamera.position);
+    activeCam = camera;
+  }
+  controls.object = activeCam;
+  controls.update();
+  renderPass.camera = activeCam;
+  gtaoPass.camera = activeCam;
+  if (spProjToggle) {
+    spProjToggle.textContent = useOrtho ? "Ortho" : "Persp";
+    spProjToggle.classList.toggle("active", useOrtho);
+  }
+}
+
+function setElevationView(elev) {
+  if (!currentBounds) return;
+  stopTour();
+  if (vrWalkMode) exitVrWalk();
+  const c = new THREE.Vector3();
+  const s = new THREE.Vector3();
+  currentBounds.getCenter(c);
+  currentBounds.getSize(s);
+  const d = Math.max(s.x, s.y, s.z, 2) * 1.45;
+  const cfg = activeModel?.viewerConfig;
+  if (cfg) {
+    showCeiling = elev !== "top";
+    cutSouth = elev === "front";
+    applyArchitectureVisibility();
+  }
+  if (elev === "top") {
+    animTarget = { pos: new THREE.Vector3(c.x, c.y + d * 1.25, c.z + 0.01), target: c.clone() };
+  } else if (elev === "front") {
+    animTarget = { pos: new THREE.Vector3(c.x, c.y + 0.1, c.z + d * 1.15), target: c.clone() };
+  } else if (elev === "left") {
+    animTarget = { pos: new THREE.Vector3(c.x - d * 1.15, c.y + 0.2, c.z), target: c.clone() };
+  }
+}
+
+function applyBedTheme(themeId) {
+  const idx = BED_THEMES.findIndex((t) => t.id === themeId);
+  spBedThemeIdx = idx >= 0 ? idx : 0;
+  const t = BED_THEMES[spBedThemeIdx];
+  if (!currentRoot) return;
+  currentRoot.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const n = (obj.material.name || "").toLowerCase();
+    if (n === "duvet_slate") obj.material.color.setHex(t.duvet);
+    else if (n === "pillow_dark") obj.material.color.setHex(t.pillow);
+    else if (n === "throw_grey") obj.material.color.setHex(t.throw);
+    else if (n === "sheet_light") obj.material.color.setHex(t.sheet);
+  });
+  document.querySelectorAll("#sp-bed-swatches .sp-swatch").forEach((b) => {
+    b.classList.toggle("active", b.dataset.bedTheme === t.id);
+  });
+}
+
+function applyChairTheme(themeId) {
+  const idx = CHAIR_THEMES.findIndex((t) => t.id === themeId);
+  spChairThemeIdx = idx >= 0 ? idx : 0;
+  const t = CHAIR_THEMES[spChairThemeIdx];
+  if (!currentRoot) return;
+  currentRoot.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const n = (obj.material.name || "").toLowerCase();
+    if (n === "navy_velvet") {
+      obj.material.color.setHex(t.color);
+      if (obj.material.sheenColor) obj.material.sheenColor.setHex(t.sheen);
+    }
+  });
+  document.querySelectorAll("#sp-chair-swatches .sp-swatch").forEach((b) => {
+    b.classList.toggle("active", b.dataset.chairTheme === t.id);
+  });
+}
+
+function closeSpHotspotPopup() {
+  spActiveHotspotId = null;
+  if (spHotspotPopup) spHotspotPopup.hidden = true;
+  for (const item of spHotspotItems) {
+    item.btn.classList.remove("active");
+  }
+}
+
+function openSpHotspotPopup(hs) {
+  spActiveHotspotId = hs.id;
+  for (const item of spHotspotItems) {
+    item.btn.classList.toggle("active", item.hs.id === hs.id);
+  }
+  if (!spHotspotPopup) return;
+  spPopupTitle.textContent = hs.title;
+  spPopupSub.textContent = hs.subtitle || "";
+  spPopupSpecs.innerHTML = "";
+  for (const spec of hs.specs || []) {
+    const li = document.createElement("li");
+    li.textContent = spec;
+    spPopupSpecs.appendChild(li);
+  }
+  if (hs.action && spPopupAction) {
+    spPopupAction.hidden = false;
+    if (hs.action === "toggle-lighting") {
+      spPopupAction.textContent = nightMood ? "☀ Switch to Daylight GI" : "🌙 Switch to Warm Evening LEDs";
+      spPopupAction.onclick = () => {
+        nightMood = !nightMood;
+        applyMood(true);
+        if (archToggleUpdater) archToggleUpdater();
+        spPopupAction.textContent = nightMood ? "☀ Switch to Daylight GI" : "🌙 Switch to Warm Evening LEDs";
+      };
+    } else if (hs.action === "cycle-chair") {
+      spPopupAction.textContent = "🎨 Cycle Chair Velvet Finish";
+      spPopupAction.onclick = () => {
+        const next = CHAIR_THEMES[(spChairThemeIdx + 1) % CHAIR_THEMES.length];
+        applyChairTheme(next.id);
+      };
+    } else if (hs.action === "cycle-bedding") {
+      spPopupAction.textContent = "🛏 Cycle Bedding Palette";
+      spPopupAction.onclick = () => {
+        const next = BED_THEMES[(spBedThemeIdx + 1) % BED_THEMES.length];
+        applyBedTheme(next.id);
+      };
+    }
+  } else if (spPopupAction) {
+    spPopupAction.hidden = true;
+  }
+  spHotspotPopup.hidden = false;
+}
+
+function buildSpHotspots(hotspots) {
+  if (!spHotspotsLayer) return;
+  spHotspotsLayer.innerHTML = "";
+  spHotspotItems = [];
+  closeSpHotspotPopup();
+  if (!hotspots?.length) return;
+  hotspots.forEach((hs, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sp-pin";
+    btn.textContent = String(idx + 1);
+    btn.title = hs.title;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      stopTour();
+      if (useOrtho) setProjectionMode(false);
+      const cfg = activeModel?.viewerConfig;
+      if (cfg) {
+        showCeiling = true;
+        cutSouth = false;
+        applyArchitectureVisibility();
+      }
+      animTarget = {
+        pos: new THREE.Vector3(...hs.camPos),
+        target: new THREE.Vector3(...hs.camTarget),
+      };
+      openSpHotspotPopup(hs);
+    });
+    spHotspotsLayer.appendChild(btn);
+    spHotspotItems.push({ hs, btn, vec: new THREE.Vector3(...hs.pos) });
+  });
+}
+
+function updateSpHotspotPositions() {
+  if (!spHotspotsLayer || spHotspotItems.length === 0) return;
+  const visible = spPinsVisible && currentMode === "3d" && !tourPlaying && !autoShootRunning && !useOrtho;
+  spHotspotsLayer.style.display = visible ? "block" : "none";
+  if (!visible) return;
+  const w = container.clientWidth || 1;
+  const h = container.clientHeight || 1;
+  activeCam.updateMatrixWorld();
+  for (const item of spHotspotItems) {
+    const p = item.vec.clone().project(activeCam);
+    if (p.z < -1 || p.z > 1) {
+      item.btn.style.display = "none";
+      continue;
+    }
+    const sx = (p.x * 0.5 + 0.5) * w;
+    const sy = (-p.y * 0.5 + 0.5) * h;
+    if (sx < 16 || sx > w - 16 || sy < 48 || sy > h - 64) {
+      item.btn.style.display = "none";
+      continue;
+    }
+    item.btn.style.display = "grid";
+    item.btn.style.left = `${sx}px`;
+    item.btn.style.top = `${sy}px`;
+  }
+}
+
+function renderShapesparkDrawer(model) {
+  if (!spViewsList || !spViewsDrawer) return;
+  spViewsList.innerHTML = "";
+  const cfg = model.viewerConfig;
+  spViewsDrawer.hidden = !cfg;
+  if (spInfoBar) spInfoBar.hidden = !cfg;
+  if (spInfoTitle) spInfoTitle.textContent = model.title;
+  if (spConfigSection) spConfigSection.hidden = !cfg?.supportsMood;
+
+  if (!cfg?.presets?.length) return;
+  cfg.presets.forEach((preset, idx) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `sp-view-item${idx === 0 ? " active" : ""}`;
+    b.textContent = `${idx + 1}. ${preset.label}`;
+    b.addEventListener("click", () => {
+      stopTour();
+      if (vrWalkMode) exitVrWalk();
+      if (useOrtho) setProjectionMode(false);
+      showCeiling = Boolean(preset.ceiling);
+      cutSouth = Boolean(preset.southCut);
+      applyArchitectureVisibility();
+      animTarget = {
+        pos: new THREE.Vector3(...preset.pos),
+        target: new THREE.Vector3(...preset.target),
+      };
+      spViewsList.querySelectorAll(".sp-view-item").forEach((el) => el.classList.remove("active"));
+      b.classList.add("active");
+    });
+    spViewsList.appendChild(b);
+  });
+}
+
+spViewsToggle?.addEventListener("click", () => {
+  spViewsDrawer?.classList.toggle("collapsed");
+});
+
+spPopupClose?.addEventListener("click", closeSpHotspotPopup);
+
+btnSpPins?.addEventListener("click", () => {
+  spPinsVisible = !spPinsVisible;
+  btnSpPins.classList.toggle("active", spPinsVisible);
+  if (!spPinsVisible) closeSpHotspotPopup();
+});
+
+btnSpTheater?.addEventListener("click", () => {
+  const on = stageGridEl?.classList.toggle("theater-mode");
+  btnSpTheater.classList.toggle("active", Boolean(on));
+  resizeRenderer();
+});
+
+btnSpHelp?.addEventListener("click", () => {
+  if (spHelpModal) spHelpModal.hidden = !spHelpModal.hidden;
+});
+spHelpClose?.addEventListener("click", () => {
+  if (spHelpModal) spHelpModal.hidden = true;
+});
+spHelpOk?.addEventListener("click", () => {
+  if (spHelpModal) spHelpModal.hidden = true;
+});
+
+spProjToggle?.addEventListener("click", () => setProjectionMode(!useOrtho));
+
+spXrayToggle?.addEventListener("click", () => {
+  wireframe = !wireframe;
+  applyMaterialFlags();
+  spXrayToggle.classList.toggle("active", wireframe);
+});
+
+spMinimapToggle?.addEventListener("click", () => {
+  if (!vtourMinimap) return;
+  vtourMinimap.hidden = !vtourMinimap.hidden;
+  spMinimapToggle.classList.toggle("active", !vtourMinimap.hidden);
+  if (!vtourMinimap.hidden) drawMinimap();
+});
+
+document.querySelectorAll("[data-sp-elev]").forEach((btn) => {
+  btn.addEventListener("click", () => setElevationView(btn.dataset.spElev));
+});
+
+document.querySelectorAll("#sp-bed-swatches .sp-swatch").forEach((btn) => {
+  btn.addEventListener("click", () => applyBedTheme(btn.dataset.bedTheme));
+});
+
+document.querySelectorAll("#sp-chair-swatches .sp-swatch").forEach((btn) => {
+  btn.addEventListener("click", () => applyChairTheme(btn.dataset.chairTheme));
+});
+
 // Raycast floor hotspots for hover tooltip & click-to-walk
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
@@ -1522,54 +2171,92 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
 });
 
 renderer.domElement.addEventListener("pointermove", (e) => {
-  if (!virtualTourMode || vtourPuckMeshes.length === 0) return;
   const rect = renderer.domElement.getBoundingClientRect();
   pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointerNdc, camera);
+  raycaster.setFromCamera(pointerNdc, activeCam);
 
-  const hits = raycaster.intersectObjects(
-    vtourPuckMeshes.map((p) => p.hitDisc),
-    false
-  );
-  if (hits.length > 0) {
-    const idx = hits[0].object.userData.stopIdx;
-    hoveredPuckIdx = idx;
-    renderer.domElement.style.cursor = "pointer";
-    const puck = vtourPuckMeshes[idx];
-    const proj = puck.group.position.clone().project(camera);
-    if (vtourTooltip && proj.z < 1) {
-      vtourTooltip.textContent = `Walk to: ${puck.stop.label}`;
-      vtourTooltip.style.left = `${((proj.x + 1) * 0.5) * rect.width}px`;
-      vtourTooltip.style.top = `${((-proj.y + 1) * 0.5) * rect.height}px`;
-      vtourTooltip.hidden = false;
+  if (virtualTourMode && vtourPuckMeshes.length > 0) {
+    const hits = raycaster.intersectObjects(
+      vtourPuckMeshes.map((p) => p.hitDisc),
+      false
+    );
+    if (hits.length > 0) {
+      const idx = hits[0].object.userData.stopIdx;
+      hoveredPuckIdx = idx;
+      renderer.domElement.style.cursor = "pointer";
+      spFloorCursor.visible = false;
+      const puck = vtourPuckMeshes[idx];
+      const proj = puck.group.position.clone().project(activeCam);
+      if (vtourTooltip && proj.z < 1) {
+        vtourTooltip.textContent = `Walk to: ${puck.stop.label}`;
+        vtourTooltip.style.left = `${((proj.x + 1) * 0.5) * rect.width}px`;
+        vtourTooltip.style.top = `${((-proj.y + 1) * 0.5) * rect.height}px`;
+        vtourTooltip.hidden = false;
+      }
+      updatePuckStyles();
+      return;
     }
-  } else {
     hoveredPuckIdx = -1;
-    renderer.domElement.style.cursor = "";
     if (vtourTooltip) vtourTooltip.hidden = true;
+    updatePuckStyles();
   }
-  updatePuckStyles();
+
+  // Shapespark-style walkable floor cursor outside tour playback
+  if (!tourPlaying && !useOrtho && currentMode === "3d" && raycaster.ray.intersectPlane(floorPlane, floorHitPoint)) {
+    if (isPointInsideWalkBounds(floorHitPoint.x, floorHitPoint.z)) {
+      spFloorCursor.position.set(floorHitPoint.x, 0.016, floorHitPoint.z);
+      spFloorCursor.visible = true;
+      renderer.domElement.style.cursor = "pointer";
+      return;
+    }
+  }
+  spFloorCursor.visible = false;
+  renderer.domElement.style.cursor = "";
+});
+
+renderer.domElement.addEventListener("pointerleave", () => {
+  spFloorCursor.visible = false;
 });
 
 renderer.domElement.addEventListener("pointerup", (e) => {
-  if (!virtualTourMode || !downXY) return;
+  if (!downXY) return;
   const moved = Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y);
   downXY = null;
-  if (moved > 6) return; // Ignore drag gestures
+  if (moved > 5) return; // Ignore drag gestures
 
   const rect = renderer.domElement.getBoundingClientRect();
   pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointerNdc, camera);
-  const hits = raycaster.intersectObjects(
-    vtourPuckMeshes.map((p) => p.hitDisc),
-    false
-  );
-  if (hits.length > 0) {
-    virtualAutoExplore = false;
-    updateAutoExploreBtn();
-    goToVirtualStop(hits[0].object.userData.stopIdx);
+  raycaster.setFromCamera(pointerNdc, activeCam);
+
+  if (virtualTourMode && vtourPuckMeshes.length > 0) {
+    const hits = raycaster.intersectObjects(
+      vtourPuckMeshes.map((p) => p.hitDisc),
+      false
+    );
+    if (hits.length > 0) {
+      virtualAutoExplore = false;
+      updateAutoExploreBtn();
+      goToVirtualStop(hits[0].object.userData.stopIdx);
+      return;
+    }
+  }
+
+  // Click-to-walk smoothly across room floor (Shapespark style)
+  if (!tourPlaying && !useOrtho && currentMode === "3d" && raycaster.ray.intersectPlane(floorPlane, floorHitPoint)) {
+    if (isPointInsideWalkBounds(floorHitPoint.x, floorHitPoint.z)) {
+      const lookDir = new THREE.Vector3();
+      camera.getWorldDirection(lookDir);
+      lookDir.y = THREE.MathUtils.clamp(lookDir.y, -0.35, 0.3);
+      lookDir.normalize();
+      const eyePos = new THREE.Vector3(floorHitPoint.x, 1.48, floorHitPoint.z);
+      const tgt = eyePos.clone().addScaledVector(lookDir, 0.85);
+      showCeiling = true;
+      cutSouth = false;
+      applyArchitectureVisibility();
+      animTarget = { pos: eyePos, target: tgt };
+    }
   }
 });
 
@@ -1979,20 +2666,24 @@ function renderInspector(model) {
   specTitle.textContent = model.title;
   specDesc.textContent = model.description || "3D asset ready for interactive WebGL inspection.";
 
-  btnDownloadGlb.href = `/${model.glb}`;
-  btnDownloadGlb.download = `${model.id}.glb`;
-
-  if (model.blueprint) {
-    btnDownloadSvg.hidden = false;
-    btnDownloadSvg.href = `/${model.blueprint}`;
-    btnDownloadSvg.download = `${model.id}_blueprint.svg`;
-    tabBlueprint.hidden = false;
-  } else {
-    btnDownloadSvg.hidden = true;
-    tabBlueprint.hidden = true;
+  if (btnDownloadGlb) {
+    btnDownloadGlb.href = `/${model.glb}`;
+    btnDownloadGlb.download = `${model.id}.glb`;
   }
 
-  tabPreview.hidden = !model.preview;
+  if (model.blueprint) {
+    if (btnDownloadSvg) {
+      btnDownloadSvg.hidden = false;
+      btnDownloadSvg.href = `/${model.blueprint}`;
+      btnDownloadSvg.download = `${model.id}_blueprint.svg`;
+    }
+    if (tabBlueprint) tabBlueprint.hidden = false;
+  } else {
+    if (btnDownloadSvg) btnDownloadSvg.hidden = true;
+    if (tabBlueprint) tabBlueprint.hidden = true;
+  }
+
+  if (tabPreview) tabPreview.hidden = !model.preview;
   populateExportFormats(model);
 
   const s = model.stats;
@@ -2049,7 +2740,18 @@ async function selectModel(model, updateHash = true) {
   });
 
   loadingEl.classList.remove("hidden");
-  loadingEl.textContent = `Loading ${model.title}…`;
+  if (spLoadingText) spLoadingText.textContent = `Loading ${model.title}…`;
+  if (spCoverBg) {
+    const coverSrc = model.videos?.[0]?.poster || model.preview;
+    if (coverSrc) {
+      spCoverBg.src = `/${coverSrc}`;
+      spCoverBg.hidden = false;
+    } else {
+      spCoverBg.hidden = true;
+    }
+  }
+  setProjectionMode(false);
+  buildSpHotspots(null);
 
   if (currentRoot) {
     scene.remove(currentRoot);
@@ -2136,15 +2838,27 @@ async function selectModel(model, updateHash = true) {
       controls.minDistance = Math.max(0.02, maxDim * 0.06);
       controls.maxDistance = Math.max(12, maxDim * 8);
 
-      keyLight.target.position.copy(center);
-      keyLight.position.set(center.x + maxDim * 1.4, center.y + maxDim * 1.0, center.z + maxDim * 0.5);
-      const camSpan = Math.max(1, maxDim * 1.2);
-      keyLight.shadow.camera.left = -camSpan;
-      keyLight.shadow.camera.right = camSpan;
-      keyLight.shadow.camera.top = camSpan;
-      keyLight.shadow.camera.bottom = -camSpan;
-      keyLight.shadow.camera.near = 0.01;
-      keyLight.shadow.camera.far = maxDim * 6;
+      if (cfg?.supportsMood) {
+        keyLight.target.position.set(3.4, 0.35, -2.8);
+        keyLight.position.set(10.5, 3.05, -0.75);
+        const camSpan = 4.6;
+        keyLight.shadow.camera.left = -camSpan;
+        keyLight.shadow.camera.right = camSpan;
+        keyLight.shadow.camera.top = camSpan;
+        keyLight.shadow.camera.bottom = -camSpan;
+        keyLight.shadow.camera.near = 0.5;
+        keyLight.shadow.camera.far = 22;
+      } else {
+        keyLight.target.position.copy(center);
+        keyLight.position.set(center.x + maxDim * 1.4, center.y + maxDim * 1.0, center.z + maxDim * 0.5);
+        const camSpan = Math.max(1, maxDim * 1.2);
+        keyLight.shadow.camera.left = -camSpan;
+        keyLight.shadow.camera.right = camSpan;
+        keyLight.shadow.camera.top = camSpan;
+        keyLight.shadow.camera.bottom = -camSpan;
+        keyLight.shadow.camera.near = 0.01;
+        keyLight.shadow.camera.far = maxDim * 6;
+      }
       keyLight.shadow.camera.updateProjectionMatrix();
 
       gridHelper.position.y = currentBounds.min.y - 0.001;
@@ -2174,11 +2888,21 @@ async function selectModel(model, updateHash = true) {
 
       controls.update();
       renderViewerControls(model);
+      renderShapesparkDrawer(model);
+      buildSpHotspots(cfg?.interactiveHotspots || []);
+      if (cfg?.supportsMood) {
+        applyBedTheme(BED_THEMES[spBedThemeIdx].id);
+        applyChairTheme(CHAIR_THEMES[spChairThemeIdx].id);
+      }
       loadingEl.classList.add("hidden");
     },
     undefined,
     (err) => {
-      loadingEl.textContent = `Error loading ${model.glb}: ${err?.message || err}`;
+      if (spLoadingText) {
+        spLoadingText.textContent = `Error loading ${model.glb}: ${err?.message || err}`;
+      } else {
+        loadingEl.textContent = `Error loading ${model.glb}: ${err?.message || err}`;
+      }
     }
   );
 }
@@ -2328,9 +3052,26 @@ function renderFilters() {
 
 const keys = new Set();
 window.addEventListener("keydown", (e) => {
+  const tag = e.target?.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
   keys.add(e.code);
-  if (e.code === "Escape" && vrWalkMode) exitVrWalk();
-  if (e.code === "Escape" && virtualTourMode && !document.fullscreenElement) exitVirtualTour();
+  if (e.code === "Escape") {
+    if (spHelpModal && !spHelpModal.hidden) spHelpModal.hidden = true;
+    else if (spHotspotPopup && !spHotspotPopup.hidden) closeSpHotspotPopup();
+    else if (vrWalkMode) exitVrWalk();
+    else if (virtualTourMode && !document.fullscreenElement) exitVirtualTour();
+  }
+  if (e.code === "KeyH") {
+    btnSpTheater?.click();
+  }
+  if (e.key === "?") {
+    btnSpHelp?.click();
+  }
+  if (/^Digit[1-6]$/.test(e.code)) {
+    const idx = Number(e.code.slice(5)) - 1;
+    const presetBtn = spViewsList?.querySelectorAll(".sp-view-item")?.[idx];
+    presetBtn?.click();
+  }
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 controls.addEventListener("start", () => {
@@ -2387,39 +3128,24 @@ renderer.setAnimationLoop(() => {
           tourProgress = 0;
         }
       }
-      if (virtualTourMode) {
-      if (vtourGlide) {
-        vtourGlide.t = Math.min(1, vtourGlide.t + dt * 1.15);
-        const s = vtourGlide.t * vtourGlide.t * (3 - 2 * vtourGlide.t);
-        camera.position.lerpVectors(vtourGlide.startPos, vtourGlide.endPos, s);
-        const curDir = vtourGlide.startDir.clone().lerp(vtourGlide.endDir, s).normalize();
-        controls.target.copy(camera.position).addScaledVector(curDir, 0.08);
-        if (vtourGlide.t >= 1) {
-          vtourGlide = null;
-        }
-      } else if (virtualAutoExplore) {
-        virtualAutoTimer += dt;
-        if (virtualAutoTimer >= 3.2) {
-          virtualAutoTimer = 0;
-          goToVirtualStop(virtualStopIdx + 1);
-        }
-      }
-      drawMinimap();
-    }
-
-    if (tourPlaying) {
+      if (tourPlaying) {
         applyTourAt(tourProgress);
       }
     } else if (animTarget) {
-      camera.position.lerp(animTarget.pos, 0.12);
+      activeCam.position.lerp(animTarget.pos, 0.12);
       controls.target.lerp(animTarget.target, 0.12);
       if (
-        camera.position.distanceTo(animTarget.pos) < 0.005 &&
+        activeCam.position.distanceTo(animTarget.pos) < 0.005 &&
         controls.target.distanceTo(animTarget.target) < 0.005
       ) {
         animTarget = null;
       }
     }
+
+    if (!virtualTourMode && vtourMinimap && !vtourMinimap.hidden) {
+      drawMinimap();
+    }
+    updateSpHotspotPositions();
 
     if (keys.size > 0 && currentMode === "3d") {
       if (tourPlaying) pauseTour();
