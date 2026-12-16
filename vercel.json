@@ -13,6 +13,48 @@
       ]
     },
     {
+      "source": "/models/(.*)\\.usdz",
+      "headers": [
+        { "key": "Content-Type", "value": "model/vnd.usdz+zip" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/models/(.*)\\.pdf",
+      "headers": [
+        { "key": "Content-Type", "value": "application/pdf" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/models/(.*)\\.3mf",
+      "headers": [
+        { "key": "Content-Type", "value": "model/3mf" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/models/(.*)\\.stl",
+      "headers": [
+        { "key": "Content-Type", "value": "model/stl" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/models/(.*)\\.obj",
+      "headers": [
+        { "key": "Content-Type", "value": "model/obj" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/models/(.*)\\.step",
+      "headers": [
+        { "key": "Content-Type", "value": "application/step" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
       "source": "/videos/(.*)\\.webm",
       "headers": [
         { "key": "Content-Type", "value": "video/webm" },

@@ -489,7 +489,87 @@ a {
   margin-top: auto;
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.export-panel {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+}
+
+.export-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.export-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--accent);
+}
+
+.export-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.export-quick-grid .cta-btn,
+.export-links-row .cta-btn {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.export-links-row {
+  display: flex;
+  gap: 6px;
+}
+
+.export-links-row .cta-btn {
+  flex: 1;
+}
+
+.export-picker-row {
+  display: flex;
+  gap: 6px;
+}
+
+.export-select {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: #131823;
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+}
+
+.export-select:focus {
+  outline: 1px solid var(--accent);
+}
+
+.cta-btn[disabled] {
+  opacity: 0.55;
+  cursor: wait;
+  transform: none;
 }
 
 .cta-btn {

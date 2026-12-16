@@ -2,6 +2,7 @@ import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promi
 import { basename, extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadSculta } from "sculta-3d";
+import { buildModelPdf } from "../public/pdf-export.js";
 
 const ROOT = resolve(".");
 const DIST_DIR = resolve(ROOT, "dist");
@@ -93,6 +94,11 @@ async function copyThreeVendor() {
     ["examples/jsm/webxr/VRButton.js", "vendor/three/examples/jsm/webxr/VRButton.js"],
     ["examples/jsm/utils/BufferGeometryUtils.js", "vendor/three/examples/jsm/utils/BufferGeometryUtils.js"],
     ["examples/jsm/utils/SkeletonUtils.js", "vendor/three/examples/jsm/utils/SkeletonUtils.js"],
+    ["examples/jsm/libs/fflate.module.js", "vendor/three/examples/jsm/libs/fflate.module.js"],
+    ["examples/jsm/exporters/USDZExporter.js", "vendor/three/examples/jsm/exporters/USDZExporter.js"],
+    ["examples/jsm/exporters/GLTFExporter.js", "vendor/three/examples/jsm/exporters/GLTFExporter.js"],
+    ["examples/jsm/exporters/OBJExporter.js", "vendor/three/examples/jsm/exporters/OBJExporter.js"],
+    ["examples/jsm/exporters/STLExporter.js", "vendor/three/examples/jsm/exporters/STLExporter.js"],
   ];
 
   for (const [srcRel, dstRel] of files) {
@@ -103,10 +109,28 @@ async function copyThreeVendor() {
   }
 }
 
+async function resolvePosterJpegBytes(videos) {
+  for (const v of videos || []) {
+    if (!v.poster) continue;
+    const lower = v.poster.toLowerCase();
+    if (!lower.endsWith(".jpg") && !lower.endsWith(".jpeg")) continue;
+    const full = resolve(PUBLIC_DIR, v.poster);
+    const bytes = await readFile(full).catch(() => null);
+    if (bytes && bytes.length > 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+      return new Uint8Array(bytes);
+    }
+  }
+  return null;
+}
+
 async function compileScultaModel(engine, { id, title, category, description, unit, hasCutaway, hasBlueprint, videos, viewerConfig, buildScript }) {
   const session = engine.createSession();
   let summary;
   let glbBytes;
+  let objBytes = null;
+  let stlBytes = null;
+  let threemfBytes = null;
+  let stepBytes = null;
   let svgText = null;
   let pngBytes = null;
 
@@ -119,6 +143,10 @@ async function compileScultaModel(engine, { id, title, category, description, un
     }
     summary = summarizeParts(obs.parts);
     glbBytes = session.exportSceneBytes("glb");
+    try { objBytes = session.exportSceneBytes("obj"); } catch {}
+    try { stlBytes = session.exportSceneBytes("stl"); } catch {}
+    try { threemfBytes = session.exportSceneBytes("3mf"); } catch {}
+    try { stepBytes = session.exportSceneBytes("step"); } catch {}
     if (hasBlueprint) {
       svgText = session.exportSceneSvg();
     }
@@ -149,15 +177,36 @@ async function compileScultaModel(engine, { id, title, category, description, un
   const glbPath = `models/${id}.glb`;
   const previewPath = `models/${id}_preview.png`;
   const blueprintPath = svgText ? `models/${id}_blueprint.svg` : null;
+  const objPath = objBytes ? `models/${id}.obj` : null;
+  const stlPath = stlBytes ? `models/${id}.stl` : null;
+  const threemfPath = threemfBytes ? `models/${id}.3mf` : null;
+  const stepPath = stepBytes ? `models/${id}.step` : null;
+  const pdfPath = `models/${id}.pdf`;
 
   await writeFile(resolve(DIST_DIR, glbPath), glbBytes);
   await writeFile(resolve(DIST_DIR, previewPath), pngBytes);
   if (svgText && blueprintPath) {
     await writeFile(resolve(DIST_DIR, blueprintPath), svgText, "utf8");
   }
+  if (objBytes && objPath) await writeFile(resolve(DIST_DIR, objPath), objBytes);
+  if (stlBytes && stlPath) await writeFile(resolve(DIST_DIR, stlPath), stlBytes);
+  if (threemfBytes && threemfPath) await writeFile(resolve(DIST_DIR, threemfPath), threemfBytes);
+  if (stepBytes && stepPath) await writeFile(resolve(DIST_DIR, stepPath), stepBytes);
+
+  const posterJpeg = await resolvePosterJpegBytes(videos);
+  const pdfBytes = buildModelPdf({
+    id,
+    title,
+    category: category || "3D Model",
+    description: description || "",
+    unit: unit || "mm",
+    stats: summary,
+    jpegBytes: posterJpeg,
+  });
+  await writeFile(resolve(DIST_DIR, pdfPath), pdfBytes);
 
   console.log(
-    `[model] ${id}: ${summary.partCount} parts, ${summary.tris} tris, watertight=${summary.watertight}, glb=${glbBytes.byteLength}B`
+    `[model] ${id}: ${summary.partCount} parts, ${summary.tris} tris, watertight=${summary.watertight}, glb=${glbBytes.byteLength}B, pdf=${pdfBytes.byteLength}B`
   );
 
   return {
@@ -170,6 +219,16 @@ async function compileScultaModel(engine, { id, title, category, description, un
     glb: glbPath,
     preview: previewPath,
     blueprint: blueprintPath,
+    exports: {
+      pdf: pdfPath,
+      glb: glbPath,
+      obj: objPath,
+      stl: stlPath,
+      threemf: threemfPath,
+      step: stepPath,
+      svg: blueprintPath,
+      png: previewPath,
+    },
     videos: Array.isArray(videos) ? videos : [],
     stats: summary,
     viewerConfig: viewerConfig || null,
@@ -236,7 +295,17 @@ async function main() {
       } else if (ext === ".glb") {
         const bytes = await readFile(resolve(CUSTOM_MODELS_DIR, file));
         const glbPath = `models/${id}.glb`;
+        const pdfPath = `models/${id}.pdf`;
         await writeFile(resolve(DIST_DIR, glbPath), bytes);
+        const pdfBytes = buildModelPdf({
+          id,
+          title: titleFromSlug(id),
+          category: "Custom GLB",
+          description: `Imported 3D asset from custom-models/${file}`,
+          unit: "m",
+          stats: null,
+        });
+        await writeFile(resolve(DIST_DIR, pdfPath), pdfBytes);
         console.log(`[custom glb] ${id}: ${bytes.byteLength}B`);
         manifestModels.push({
           id,
@@ -248,6 +317,10 @@ async function main() {
           glb: glbPath,
           preview: null,
           blueprint: null,
+          exports: {
+            pdf: pdfPath,
+            glb: glbPath,
+          },
           stats: null,
           viewerConfig: null,
         });

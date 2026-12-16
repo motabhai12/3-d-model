@@ -12,11 +12,18 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".glb": "model/gltf-binary",
+  ".usdz": "model/vnd.usdz+zip",
+  ".pdf": "application/pdf",
+  ".obj": "model/obj",
+  ".stl": "model/stl",
+  ".3mf": "model/3mf",
+  ".step": "application/step",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".hdr": "application/octet-stream",
   ".svg": "image/svg+xml",
   ".webm": "video/webm",
+  ".mp4": "video/mp4",
 };
 
 function safeResolve(baseDir, reqPath) {

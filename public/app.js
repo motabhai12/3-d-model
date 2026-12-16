@@ -11,6 +11,11 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { StereoEffect } from "three/addons/effects/StereoEffect.js";
 import { VRButton } from "three/addons/webxr/VRButton.js";
+import { USDZExporter } from "three/addons/exporters/USDZExporter.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { OBJExporter } from "three/addons/exporters/OBJExporter.js";
+import { STLExporter } from "three/addons/exporters/STLExporter.js";
+import { buildModelPdf, dataUrlToUint8Array } from "/pdf-export.js";
 
 const container = document.getElementById("three-container");
 const loadingEl = document.getElementById("viewport-loading");
@@ -53,6 +58,10 @@ const specDesc = document.getElementById("spec-desc");
 const statsGrid = document.getElementById("stats-grid");
 const btnDownloadGlb = document.getElementById("btn-download-glb");
 const btnDownloadSvg = document.getElementById("btn-download-svg");
+const btnDownloadPdf = document.getElementById("btn-download-pdf");
+const btnDownloadUsdz = document.getElementById("btn-download-usdz");
+const exportFormatSelect = document.getElementById("export-format-select");
+const btnDownloadSelected = document.getElementById("btn-download-selected");
 
 const modelCountBadge = document.getElementById("model-count-badge");
 const filterPillsEl = document.getElementById("filter-pills");
@@ -1036,7 +1045,13 @@ function startRecording() {
     return;
   }
 
-  const mimeCandidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const mimeCandidates = [
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9",
+    "video/webm;codecs=vp8",
+    "video/webm",
+  ];
   const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
 
   recordedChunks = [];
@@ -1051,11 +1066,13 @@ function startRecording() {
 
   mediaRecorder.onstop = () => {
     if (recordedChunks.length === 0) return;
+    const isMp4 = (mimeType || "").includes("mp4");
+    const ext = isMp4 ? "mp4" : "webm";
     const blob = new Blob(recordedChunks, { type: mimeType || "video/webm" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${activeModel?.id || "3d-model"}_tour.webm`;
+    a.download = `${activeModel?.id || "3d-model"}_tour.${ext}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
@@ -1743,6 +1760,220 @@ function renderViewerControls(model) {
   toggleBar.appendChild(wireBtn);
 }
 
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function triggerFileDownload(path, filename) {
+  const a = document.createElement("a");
+  a.href = path.startsWith("/") ? path : `/${path}`;
+  a.download = filename;
+  a.click();
+}
+
+async function exportLivePdf(model) {
+  if (!model) return;
+  let jpegBytes = null;
+  try {
+    if (currentRoot && !renderer.xr.isPresenting) {
+      composer.render();
+      const dataUrl = renderer.domElement.toDataURL("image/jpeg", 0.92);
+      jpegBytes = dataUrlToUint8Array(dataUrl);
+    }
+  } catch (err) {
+    console.warn("Live WebGL JPEG snapshot failed, falling back:", err);
+  }
+
+  if (!jpegBytes && model.exports?.pdf) {
+    triggerFileDownload(model.exports.pdf, `${model.id}.pdf`);
+    return;
+  }
+
+  const pdfBytes = buildModelPdf({
+    id: model.id,
+    title: model.title,
+    category: model.category,
+    description: model.description,
+    unit: model.unit,
+    stats: model.stats,
+    jpegBytes,
+    sourceUrl: window.location.href,
+  });
+  triggerBlobDownload(new Blob([pdfBytes], { type: "application/pdf" }), `${model.id}.pdf`);
+}
+
+const usdzCache = new Map();
+let usdzExportInFlight = false;
+
+async function exportLiveUsdz(model, buttonEl = null) {
+  if (!model || !currentRoot || usdzExportInFlight) return;
+  const cached = usdzCache.get(model.id);
+  if (cached) {
+    triggerBlobDownload(cached, `${model.id}.usdz`);
+    return;
+  }
+
+  const origText = buttonEl ? buttonEl.textContent : "";
+  if (buttonEl) {
+    buttonEl.disabled = true;
+    buttonEl.textContent = "⏳ Exporting .USDZ…";
+  }
+  usdzExportInFlight = true;
+  try {
+    // Pause loop tick and let UI repaint before heavy texture encoding
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Encourage fast, compact JPEG encoding inside USDZExporter for opaque PBR maps
+    const texSlots = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "bumpMap", "emissiveMap"];
+    currentRoot.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        for (const slot of texSlots) {
+          const tex = mat[slot];
+          if (tex && tex.image && !tex.userData?.mimeType) {
+            tex.userData = { ...tex.userData, mimeType: "image/jpeg" };
+          }
+        }
+      }
+    });
+
+    const exporter = new USDZExporter();
+    const buffer = await exporter.parseAsync(currentRoot, {
+      onlyVisible: false,
+      maxTextureSize: 512,
+    });
+    const blob = new Blob([buffer], { type: "model/vnd.usdz+zip" });
+    usdzCache.set(model.id, blob);
+    triggerBlobDownload(blob, `${model.id}.usdz`);
+    if (buttonEl) {
+      buttonEl.textContent = origText;
+    }
+  } catch (err) {
+    console.error("USDZ export failed:", err);
+    if (buttonEl) {
+      buttonEl.textContent = "Export failed";
+      setTimeout(() => {
+        buttonEl.textContent = origText;
+      }, 2500);
+    }
+  } finally {
+    usdzExportInFlight = false;
+    if (buttonEl) {
+      buttonEl.disabled = false;
+    }
+  }
+}
+
+async function exportByFormat(formatKey, model = activeModel, buttonEl = null) {
+  if (!model) return;
+  const exp = model.exports || {};
+  switch (formatKey) {
+    case "pdf":
+      return exportLivePdf(model);
+    case "usdz":
+      return exportLiveUsdz(model, buttonEl);
+    case "glb":
+      if (exp.glb || model.glb) {
+        triggerFileDownload(exp.glb || model.glb, `${model.id}.glb`);
+        return;
+      }
+      if (currentRoot) {
+        const buf = await new GLTFExporter().parseAsync(currentRoot, { binary: true });
+        triggerBlobDownload(new Blob([buf], { type: "model/gltf-binary" }), `${model.id}.glb`);
+      }
+      return;
+    case "obj":
+      if (exp.obj) {
+        triggerFileDownload(exp.obj, `${model.id}.obj`);
+        return;
+      }
+      if (currentRoot) {
+        const objText = new OBJExporter().parse(currentRoot);
+        triggerBlobDownload(new Blob([objText], { type: "text/plain" }), `${model.id}.obj`);
+      }
+      return;
+    case "stl":
+      if (exp.stl) {
+        triggerFileDownload(exp.stl, `${model.id}.stl`);
+        return;
+      }
+      if (currentRoot) {
+        const stlBuf = new STLExporter().parse(currentRoot, { binary: true });
+        triggerBlobDownload(new Blob([stlBuf], { type: "model/stl" }), `${model.id}.stl`);
+      }
+      return;
+    case "threemf":
+      if (exp.threemf) triggerFileDownload(exp.threemf, `${model.id}.3mf`);
+      return;
+    case "step":
+      if (exp.step) triggerFileDownload(exp.step, `${model.id}.step`);
+      return;
+    case "svg":
+      if (model.blueprint) triggerFileDownload(model.blueprint, `${model.id}_blueprint.svg`);
+      return;
+    case "live-png":
+    case "live-jpg": {
+      if (!currentRoot || renderer.xr.isPresenting) return;
+      const isJpg = formatKey === "live-jpg";
+      const mime = isJpg ? "image/jpeg" : "image/png";
+      composer.render();
+      const dataUrl = renderer.domElement.toDataURL(mime, isJpg ? 0.94 : undefined);
+      const bytes = dataUrlToUint8Array(dataUrl);
+      triggerBlobDownload(new Blob([bytes], { type: mime }), `${model.id}_render.${isJpg ? "jpg" : "png"}`);
+      return;
+    }
+    case "png":
+      if (model.preview) triggerFileDownload(model.preview, `${model.id}_preview.png`);
+      return;
+  }
+}
+
+btnDownloadPdf?.addEventListener("click", () => {
+  if (activeModel) exportLivePdf(activeModel);
+});
+
+btnDownloadUsdz?.addEventListener("click", () => {
+  if (activeModel) exportLiveUsdz(activeModel, btnDownloadUsdz);
+});
+
+btnDownloadSelected?.addEventListener("click", () => {
+  if (!activeModel || !exportFormatSelect) return;
+  exportByFormat(exportFormatSelect.value, activeModel, btnDownloadSelected);
+});
+
+function populateExportFormats(model) {
+  if (!exportFormatSelect) return;
+  const exp = model.exports || {};
+  const options = [
+    ["usdz", "Omniverse / Apple AR (.usdz)"],
+    ["pdf", "PDF Technical Dossier (.pdf)"],
+    ["live-png", "Live HD Render — AI/Omni (.png)"],
+    ["live-jpg", "Live HD Render — AI/Omni (.jpg)"],
+    ["glb", "glTF 2.0 Binary — Blender/Web (.glb)"],
+    ["obj", "Wavefront — Omniverse/Maya (.obj)"],
+    ["stl", "3D Print Stereolithography (.stl)"],
+  ];
+  if (exp.threemf) options.push(["threemf", "3D Manufacturing Format (.3mf)"]);
+  if (exp.step) options.push(["step", "CAD Exchange STEP (.step)"]);
+  if (model.blueprint) options.push(["svg", "4-View Blueprint (.svg)"]);
+  if (model.preview) options.push(["png", "Isometric Preview (.png)"]);
+
+  exportFormatSelect.innerHTML = "";
+  for (const [val, label] of options) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    exportFormatSelect.appendChild(opt);
+  }
+}
+
 function renderInspector(model) {
   specCategory.textContent = model.category;
   specTitle.textContent = model.title;
@@ -1762,6 +1993,7 @@ function renderInspector(model) {
   }
 
   tabPreview.hidden = !model.preview;
+  populateExportFormats(model);
 
   const s = model.stats;
   statsGrid.innerHTML = s
@@ -1964,7 +2196,10 @@ function renderWalkthroughVideos() {
   for (const vid of videos) {
     const card = document.createElement("article");
     card.className = "video-card";
+    const targetModel = manifest.models.find((m) => m.id === vid.modelId) || manifest.models[0];
     const posterAttr = vid.poster ? ` poster="/${vid.poster}"` : "";
+    const glbHref = targetModel?.glb ? `/${targetModel.glb}` : "#";
+    const pdfHref = targetModel?.exports?.pdf ? `/${targetModel.exports.pdf}` : "#";
     card.innerHTML = `
       <div class="video-player-wrap">
         <video src="/${vid.file}" controls playsinline preload="metadata"${posterAttr}></video>
@@ -1979,12 +2214,30 @@ function renderWalkthroughVideos() {
         <div class="video-card-actions">
           <button class="cta-btn primary" type="button" data-play-live="1">▶ Play Live in 3D</button>
           <a class="cta-btn" href="/${vid.file}" download="${vid.id}.webm">Download .WEBM</a>
+          <a class="cta-btn" href="${pdfHref}" download="${targetModel?.id || "model"}.pdf">📄 .PDF</a>
+          <button class="cta-btn" type="button" data-video-usdz="1">🧊 .USDZ (Omni)</button>
+          <a class="cta-btn" href="${glbHref}" download="${targetModel?.id || "model"}.glb">.GLB</a>
         </div>
       </div>
     `;
 
+    card.querySelector("[data-video-usdz]")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      if (!targetModel) return;
+      if (activeModel?.id === targetModel.id && currentRoot) {
+        await exportLiveUsdz(targetModel, btn);
+      } else {
+        await selectModel(targetModel);
+        const wait = setInterval(async () => {
+          if (currentRoot) {
+            clearInterval(wait);
+            await exportLiveUsdz(targetModel, btn);
+          }
+        }, 80);
+      }
+    });
+
     card.querySelector("[data-play-live]")?.addEventListener("click", () => {
-      const targetModel = manifest.models.find((m) => m.id === vid.modelId) || manifest.models[0];
       if (!targetModel) return;
       const runLive = () => {
         if (tourStyleSelect) tourStyleSelect.value = vid.style || "walk-in-door";
@@ -2095,7 +2348,7 @@ const right = new THREE.Vector3();
 const clock = new THREE.Clock();
 
 renderer.setAnimationLoop(() => {
-  if (autoShootRunning) return;
+  if (autoShootRunning || usdzExportInFlight) return;
   const dt = Math.min(clock.getDelta(), 0.05);
 
   if (fanPivotGroup && fanPivotGroup.visible) {

@@ -26,7 +26,7 @@
         </div>
         <div class="topbar-meta">
           <span class="pill-badge ok" id="model-count-badge">Loading portfolio…</span>
-          <span class="pill-badge">Video Tour · WebM Export · 360° VR</span>
+          <span class="pill-badge">Video Tour · PDF / USDZ Omniverse · 360° VR</span>
         </div>
       </header>
 
@@ -106,8 +106,26 @@
 
             <div class="inspector-actions">
               <button class="cta-btn primary" type="button" id="btn-sidebar-vtour">✨ Start 3D Virtual Room Tour</button>
-              <a class="cta-btn" id="btn-download-glb" href="#" download>Download .GLB</a>
-              <a class="cta-btn" id="btn-download-svg" href="#" download hidden>Download Blueprint .SVG</a>
+
+              <div class="export-panel">
+                <div class="export-panel-header">
+                  <span>Export 3D &amp; Dossier</span>
+                  <span class="export-badge">Omniverse · AR · CAD · PDF</span>
+                </div>
+                <div class="export-quick-grid">
+                  <button class="cta-btn" type="button" id="btn-download-pdf">📄 Download .PDF</button>
+                  <button class="cta-btn" type="button" id="btn-download-usdz">🧊 .USDZ (Omni)</button>
+                </div>
+                <div class="export-picker-row">
+                  <select class="export-select" id="export-format-select" aria-label="Choose export format"></select>
+                  <button class="cta-btn" type="button" id="btn-download-selected">Download</button>
+                </div>
+                <div class="export-links-row">
+                  <a class="cta-btn" id="btn-download-glb" href="#" download>Download .GLB</a>
+                  <a class="cta-btn" id="btn-download-svg" href="#" download hidden>Blueprint .SVG</a>
+                </div>
+              </div>
+
               <div class="controls-note" id="controls-note">
                 Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to walk
               </div>
